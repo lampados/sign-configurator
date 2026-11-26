@@ -403,7 +403,36 @@ describe('connector openings and skirt', () => {
     }
   });
 
-  it('a dot has one connector opening in its middle instead of the two small wire holes', async () => {
+  it('a dot 12.5 mm long: the opening against its start, a seat for an insert under its far end', async () => {
+    const wasm = await getManifold();
+    expect(NOW.DOT_MIN_L).toBe(12.5);
+    const dot: HousingPath = { id: 2, points: [[0, 0], [12.5, 0]], closed: false, lengthMm: 12.5, hinges: [], dot: true };
+    const built = buildHousing(wasm, { paths: [dot], crossings: [], unlit: [], params: NOW });
+    try {
+      expect(built.solid.status()).toBe('NoError');
+      expect(built.solid.decompose()).toHaveLength(1);
+      expect(built.holes.wireSlots).toHaveLength(1);
+      const xs = built.holes.wireSlots[0]!.points.map((q) => q[0]);
+      // The whole 16.6 mm opening, from 3.5 mm before the start of the centreline.
+      expect(Math.min(...xs)).toBeCloseTo(-3.5, 1);
+      expect(Math.max(...xs)).toBeCloseTo(13.1, 1);
+      // One seat, off the grid, 1 mm inside the outline at the far end and 1.5 mm of floor from the opening.
+      expect(built.holes.anchors).toHaveLength(1);
+      const seat = built.holes.anchors[0]!;
+      expect(seat.y).toBeCloseTo(0, 6);
+      expect(seat.x).toBeCloseTo(12.5 + 5 + NOW.WALL - 1.6 - 1, 6);
+      expect(seat.x - 1.6 - 13.1).toBeGreaterThanOrEqual(1.5 - 0.05);
+      expect(built.mountGrid!.offGrid).toEqual([{ x: seat.x, y: seat.y }]);
+      // Blind from the back.
+      expect(await sliceArea(built.solid, 2, [seat.x, 0])).toBeLessThan(1e-6);
+      expect(await sliceArea(built.solid, NOW.FLOOR + 0.1, [seat.x + 1.2, 0])).toBeGreaterThan(0.01);
+    } finally {
+      built.solid.delete();
+      built.diffuser.delete();
+    }
+  });
+
+  it('a dot too short for both keeps the opening in its middle and has no seat', async () => {
     const wasm = await getManifold();
     const dot: HousingPath = { id: 2, points: [[0, 0], [7, 0]], closed: false, lengthMm: 7, hinges: [], dot: true };
     const built = buildHousing(wasm, { paths: [dot], crossings: [], unlit: [], params: NOW });
@@ -411,6 +440,7 @@ describe('connector openings and skirt', () => {
       expect(built.solid.status()).toBe('NoError');
       expect(built.solid.decompose()).toHaveLength(1);
       expect(built.holes.dotWires).toEqual([]);
+      expect(built.holes.anchors).toEqual([]);
       expect(built.holes.wireSlots).toHaveLength(1);
       const opening = built.holes.wireSlots[0]!;
       expect(opening.connector).toBe(true);

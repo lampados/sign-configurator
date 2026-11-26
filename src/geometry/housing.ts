@@ -4,7 +4,7 @@
 // extend beyond the end.
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2 } from 'manifold-3d';
 import { HOLE_CLEARANCE_MM, cornerJoints, crossingAhead, type CornerJoint } from '../export/bom';
-import { totalHeight, type Params } from '../config';
+import { CONNECTOR_WALL_KEEP, totalHeight, type Params } from '../config';
 import type { ChainPath } from './chain';
 import { buildDiffuser } from './diffuser';
 import { MIN_TOP_WALL, planChamfer, profiledBody } from './edgeProfile';
@@ -30,6 +30,8 @@ import {
 
 /** Plastic left between a seat and the outline of the sign, mm. */
 const MOUNT_SEAT_EDGE = 1.0;
+/** Floor left between the opening of a dot and the foot of its end wall, beyond `CONNECTOR_WALL_KEEP`, mm. */
+const DOT_OPENING_EDGE = 0.5;
 /** Floor left between a seat and a connector opening, mm. */
 const MOUNT_SEAT_CLEAR = 1.5;
 
@@ -375,6 +377,8 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
   const dotWires: { segmentId: number; x: number; y: number }[] = [];
   /** With connectors a dot has one opening in its middle instead of the two small wire holes. */
   const dotOpenings: { segmentId: number; center: Vec2; along: Vec2 }[] = [];
+  /** One seat for an insert per dot that is long enough: off the grid, like the dot itself. */
+  const dotSeats: Vec2[] = [];
   let cableAt: Vec2 | null = null;
   let firstId = Infinity;
 
@@ -399,7 +403,21 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
       outlineParts.push(keep(offsetCenterline(wasm, line, halfW + p.WALL)));
       channelParts.push(keep(offsetCenterline(wasm, run.channelLine, halfW)));
       if (path.dot && line.length >= 2 && connectors) {
-        dotOpenings.push({ segmentId: path.id, center: pointAlong(line, lengthOf(line) / 2), along: unit(sub(line[line.length - 1]!, line[0]!)) });
+        const along = unit(sub(line[line.length - 1]!, line[0]!));
+        const length = lengthOf(line);
+        const size = connectorOpening(p)!;
+        const seatR = Math.max(p.ANCHOR_HOLE_D, 0) / 2;
+        // The opening against the start of the dot, the seat for the insert under its far end. If the
+        // dot is too short for both (`DOT_MIN_L`), the opening goes in the middle and there is no seat.
+        const openFrom = -(halfW - CONNECTOR_WALL_KEEP - DOT_OPENING_EDGE);
+        const seatAt = length + halfW + p.WALL - seatR - MOUNT_SEAT_EDGE;
+        const roomy = seatR > 0 && seatAt - (openFrom + size.length) >= seatR + MOUNT_SEAT_CLEAR - 1e-6;
+        dotOpenings.push({
+          segmentId: path.id,
+          center: roomy ? add(line[0]!, scale(along, openFrom + size.length / 2)) : pointAlong(line, length / 2),
+          along,
+        });
+        if (roomy) dotSeats.push(add(line[0]!, scale(along, seatAt)));
       } else if (path.dot && line.length >= 2) {
         const inset = p.DOT_WIRE_HOLE_D / 2 + 0.35;
         for (const at of [pointAlong(line, inset), pointAlong(line, Math.max(inset, lengthOf(line) - inset))]) {
@@ -536,6 +554,12 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
       }
     } finally {
       blocked.delete();
+    }
+    if (p.ANCHOR_HOLE_D > 0) {
+      for (const seat of dotSeats) {
+        anchors.push({ x: seat[0], y: seat[1], along: 0 });
+        offGrid.push({ x: seat[0], y: seat[1] });
+      }
     }
 
     const first = request.paths.find((path) => path.id === firstId && path.points.length > 0);

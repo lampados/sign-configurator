@@ -507,6 +507,12 @@ export interface Params {
   DOT_WIRE_HOLE_D: number;
   /** How far the pill, wall included, may stick out of the footprint of the dot. */
   DOT_OVERHANG_MM: number;
+  /**
+   * Shortest centreline of a dot, mm: under it the dot is lengthened, on the side away from its letter,
+   * so that its floor takes the connector opening and, past it, a seat for a threaded insert (12.5 with a
+   * 16 mm connector in a 10 mm channel). 0: a dot is `CUT_PITCH` long, as before.
+   */
+  DOT_MIN_L: number;
   /** Under this fraction of lit centreline, the letter warns. */
   COVERAGE_MIN: number;
   /** Print bed, mm: beyond it, housing and diffuser are split into pieces (SPEC §14). */
@@ -571,6 +577,7 @@ export const DEFAULT_PARAMS: Readonly<Params> = Object.freeze({
   I_DOT_MODE: 'dot',
   DOT_WIRE_HOLE_D: 2.5,
   DOT_OVERHANG_MM: 1.5,
+  DOT_MIN_L: 12.5,
   COVERAGE_MIN: 0.85,
   // Bambu Lab H2D: 350 × 320 mm bed.
   BED_W: 350,

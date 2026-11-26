@@ -1430,9 +1430,12 @@ describes the generator before this date.
   reaches `CONNECTOR_END_REACH` (2 mm) past the end of the centreline and stays `CONNECTOR_WALL_KEEP`
   (1 mm) clear of the foot of the walls. A closed loop has two, end to end, at its seam. The strip may run
   a few LEDs longer than the lit stretch and leave through the opening. The main cable leaves through the
-  first opening. A **dot** has one opening, centred on it and lying along it (`connectorSlotAt`), as long
-  as its floor allows, instead of the two small wire holes; it has its skirt like the other pieces. A dot
-  has no room left for an insert seat: how it is fixed is open. `WIRE_HOLE_D` and `PATH_HOLE_D` are 0 by default; with `CONNECTOR_L` or `CONNECTOR_W` at 0
+  first opening. A **dot** is at least `DOT_MIN_L` (12.5 mm) long: shorter, it grows on the end away from
+  its letter. Its floor then takes one whole opening against its start (`connectorSlotAt`), instead of the
+  two small wire holes, and past it, under the far end, **one seat for an insert**, off the grid (a dot
+  does not hang on the pegboard). A dot shorter than that (`DOT_MIN_L` 0, an accent) keeps the opening in
+  its middle, as long as its floor allows, and has no seat. It has its skirt like the other pieces.
+  `WIRE_HOLE_D` and `PATH_HOLE_D` are 0 by default; with `CONNECTOR_L` or `CONNECTOR_W` at 0
   the round hole or the old slot come back.
 - **Backdrop** (§13). Every connector opening is repeated on the plate with its own shape (`PlateHole.points`,
   a path in the laser SVG); two that overlap become one cut; the cable has no hole of its own there.

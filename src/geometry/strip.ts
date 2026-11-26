@@ -489,11 +489,21 @@ function dotLitHeight(poly: readonly Point[], center: Point, dir: Point, params:
   return Math.min(2000, Math.max(heightMm + 1, Math.ceil(heightMm * hi - 1e-9)));
 }
 
-function dashPiece(loop: SegmentNotice, pieces: readonly Piece[], pitch: number): Piece {
+/**
+ * `minLength`: a dot shorter than this grows on the end that is farther from the strokes around it, so it
+ * does not close the gap with its own letter.
+ */
+function dashPiece(loop: SegmentNotice, pieces: readonly Piece[], pitch: number, minLength = 0): Piece {
   const dir = tangentNear([loop.x, loop.y], pieces);
   const half = pitch / 2;
-  const a: Point = [loop.x - dir[0] * half, loop.y - dir[1] * half];
-  const b: Point = [loop.x + dir[0] * half, loop.y + dir[1] * half];
+  let a: Point = [loop.x - dir[0] * half, loop.y - dir[1] * half];
+  let b: Point = [loop.x + dir[0] * half, loop.y + dir[1] * half];
+  const grow = minLength - pitch;
+  if (grow > 1e-6) {
+    const near = (p: Point): number => pieces.reduce((best, piece) => Math.min(best, distanceToPiece(p, piece)), Infinity);
+    if (near(a) > near(b)) a = [a[0] - dir[0] * grow, a[1] - dir[1] * grow];
+    else b = [b[0] + dir[0] * grow, b[1] + dir[1] * grow];
+  }
   return { points: orientOpen([a, b]), closed: false, reference: false, dot: false };
 }
 
@@ -593,7 +603,7 @@ function applyDots(segments: Piece[], notices: SegmentNotice[], params: Params, 
       }
       const fits = asDot ? true : dashFits(center, dir, params, poly);
       if (fits) {
-        const piece = dashPiece(loop, segments, params.CUT_PITCH);
+        const piece = dashPiece(loop, segments, params.CUT_PITCH, asDot ? params.DOT_MIN_L : 0);
         dashes.push(asDot ? { ...piece, dot: true } : piece);
       } else {
         unlit.push({ x: loop.x, y: loop.y, radiusMm: loop.radiusMm ?? 0, points: poly });
