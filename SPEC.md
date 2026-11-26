@@ -344,7 +344,18 @@ The three.js scene does not know whether the source is a COB strip or a pixel: i
   the motion stops.
 - In admin two sliders, intensity (exposure, default 0.85) and halo (gaussian on the wall
   and bloom radius, default 0.16), for tuning. The customer does not see them and uses those defaults.
-- Wall background. `OrbitControls` stay on the front view, ±40° in azimuth and elevation.
+- **Wall** (`src/viewer/wallStyles.ts`): `plain` (the grey of the customer page, default), `plaster`
+  (white), `brick`, `dark`. The wall shader draws them in millimetres, so bricks (210 × 60 mm, 10 mm
+  joints) keep their real size next to the sign; the halo is added on top and takes the colour of the wall.
+  With the sign lit the drawn walls keep 42 % of the daylight. `setWall(style, animate)`: the new wall
+  slides in from the left like a curtain in 0.7 s, at once with `prefers-reduced-motion`.
+- **Scale reference** (`src/viewer/scaleArt.ts`): `none` (default), `banana`, `hand`. An SVG drawn in
+  millimetres, hung on the wall under the sign, flush with its right edge, 18 mm below it, at the real
+  size (both about 19 cm long). The framing grows to include it. **v1.1**: a person, cut by the edge
+  of the view, for signs wider than about 80 cm.
+- Wall and scale reference are looks of the preview: they are not in the order, in the shared link or
+  in the product photo (`snapshot()` always uses the plain wall, no reference, framed on the sign).
+- `OrbitControls` stay on the front view, ±40° in azimuth and elevation.
 - On a laptop the target is 60 fps (pixel ratio at most 1.5, brightness map up to 512 px).
   On mobile the pixel ratio is 1, the map goes up to 256 px and the bloom is computed at half resolution.
 - **Customer STL** (`index.html`), if `CUSTOMER_STL_DOWNLOAD` in `src/config.ts` is true: a
@@ -919,8 +930,8 @@ cover it. On opening no sheet is open.
   On a phone every row becomes a card.
 - **Dock** (`nav.dock`), always visible: a vertical bar on the right edge, as tall as the
   screen (64 px; 76 px on desktop), with seven large tools (≥ 48 px, icon + label) one
-  below the other, centred. Each with `data-tool`: `text` "Text", `font` "Font", `size` "Size", `color` "Color", `image`
-  "Image", `plate` "Backdrop", `tech` "Tech", `more` "More".
+  below the other, centred. Each with `data-tool`: `text` "Text", `font` "Font", `size` "Size", `color` "Color", `plate`
+  "Backdrop", `image` "Image", `tech` "Tech", `more` "More". The sections of the sheet follow the same order.
 - **Pointing at a parameter.** In the Tech tool, the mouse over a parameter, or the focus in its field
   (on a phone: a tap), highlights in the preview exactly what the parameter refers to, and nothing more
   (`TECH_FOCUS` in `src/ui/techParams.ts`, `scene.setFocus`, faces chosen by `src/viewer/housingParts.ts`):
@@ -931,6 +942,9 @@ cover it. On opening no sheet is open.
   floor and holes the sign shows switched off and without the diffuser. The "LED strip" group (strip, density,
   voltage, controller, box) highlights nothing. The highlight is temporary: it goes away with the pointer or
   the focus, it never enters the order or the photo for the shop.
+  In the Backdrop tool the same gesture explains the two measurements with a double arrow on the plate,
+  over the view as it is (`PlateGuides` in `src/geometry/plate.ts`): Margin from the highest point of the
+  sign up to the edge, Corner radius from the centre of the top left corner to its arc (rectangle only).
 - **Wire fields.** `WIRE_SLOT_L` is labelled "End clearance": the stretch without strip at each end, with the
   hole halfway. `WIRE_SLOT_W` and `SLOT_LIP_CHAMFER` only shape the old slot: the Tech tool hides them while
   `WIRE_HOLE_D` is above 0 (`SLOT_ONLY_FIELDS`). Hidden, they keep their value and still enter the order.
@@ -963,9 +977,12 @@ Every section contains a `.pane[data-pane=…]`; Request is the `.pane[data-pane
   `XL 250`) plus `input name="heightMm"` with − and + in 10 mm steps (limits 40–800). The height is the top
   of the "H" for text and the height of the box for an image (§4bis). Changing the size scales the
   paths already retouched (§5bis). **v1.1**: price on every size; sizes disabled under the minimum.
-- **color.** Nine swatches, `input type="color" name="color"` and `radio name="effect"` solid/rainbow.
-  The chosen colour updates `--neon` and `--on-neon` (light or dark depending on luminance), used by
-  "Request", by the active tool and by the primary buttons. **v1.1**: one colour per segment.
+- **color.** One dot with the current colour (`#color-current`; a new sign starts amber, `#ff9500`):
+  touching it opens `#color-choices`, nine swatches and a colour wheel that is the
+  `input type="color" name="color"`; picking one closes them. Below, `radio name="effect"`.
+  The chosen colour only changes the sign in the preview. The interface accent is fixed:
+  `--accent` `#00929f` (the officine.cc teal) with `--on-accent`, used by "Request", by the active
+  tool and by the primary buttons. **v1.1**: one colour per segment.
 - **plate** ("Backdrop", §13). Material: None / Clear acrylic / Black transparent acrylic /
   Wood, with the thickness (`radio name="plateMaterial"`: `none`, `clear`, `black`, `wood`). With a
   material: shape Rectangular / Pill / Contoured around the LEDs (`radio name="plateShape"`:
@@ -1009,12 +1026,15 @@ Tech tool) and of §13 stay in admin only.
 
 ### 12.3 Preview in a setting
 
-- Selectable backgrounds (light wall, dark wall, bricks, wood, the neutral one of §5): our own textures in
-  `public/backgrounds/`, ≤ 300 kB, with a mobile version. Generated patterns are fine in the
-  test page.
+- Selectable walls: the neutral grey of §5, white plaster, bricks, dark wall. They are patterns
+  generated in the wall shader (§5, Preview): no image to download, the same on a phone. **v1.1**: wood.
 - Dimensions in cm that can be switched on, which with a backdrop include the plate; optional scale
-  reference (neutral outline of a socket or of a door).
+  reference: a banana or a hand at their real size (§5, Preview). **v1.1**: a person for the large signs.
 - On/off switch (§5).
+- Wall (`#wall-cycle`) and scale reference (`#scale-cycle`), next to the diffuser switch: one tap goes to
+  the next choice (§5, Preview). Icon only, with the name from 1500 px of width; the choice is in the
+  tooltip and in `aria-label`, and is remembered in the browser (`ciao-wall`, `ciao-scale`). On white
+  plaster with the sign off, name and dimensions over the preview turn dark (`#stage[data-tone="light"]`).
 
 ### 12.4 Understandable constraints
 
@@ -1251,7 +1271,9 @@ All through holes:
 - main cable, Ø `CABLE_HOLE_D`;
 - wire passages (below);
 - only for `rect` and `pill`: four wall mounting holes in the corners, Ø `PLATE_MOUNT_HOLE_D`
-  at `PLATE_MOUNT_INSET` from the edge. A hole that would end up less than `PLATE_MOUNT_CLEARANCE` from the
+  at `PLATE_MOUNT_INSET` from the edge. On a rectangle whose corner radius is larger than that, the hole
+  moves inwards along the diagonal and stays `PLATE_MOUNT_INSET` from the arc (`mountCornerOffset`):
+  a round corner never loses its hole. A hole that would end up less than `PLATE_MOUNT_CLEARANCE` from the
   outline of the sign is removed, with a warning that suggests increasing the margin.
 
 `PLATE_KERF` compensation: the outline grows by kerf/2 and the holes shrink by kerf/2, so
@@ -1350,3 +1372,32 @@ set like the shop variables (§15).
   the two lines do not appear. A fork does not collect donations for someone else.
 - **Repository**: the GitHub Sponsor button is separate, in `.github/FUNDING.yml`.
 - **`npm run check`** uses a fake page (`support.example.test`) from `.env.check`.
+
+## 17. Mounting without a backdrop (in test)
+
+An alternative to the backdrop (§13): small printed **mount heads** screwed into **threaded inserts**
+pressed into the anchor holes of the housing (§5 "Holes"). Not in the customer page yet: today there is
+only the test kit, `anchor-test.html` (local, like the bend test).
+
+- **Insert**: brass, heat-set from the back. Candidate: M2.5 × 4, Ø3.5 over the knurls. Its seat is a blind
+  hole `INSERT_L + SEAT_EXTRA_DEPTH` deep that leaves `SEAT_SKIN` of floor under the strip: 5 mm of floor
+  instead of today's 4, and the sign still prints flat. A longer insert needs a thicker floor or a standoff
+  on the back (`ANCHOR_BOSS`), which needs supports.
+- **Coupon** (`src/tools/anchorTestGeometry.ts`): a straight stretch of housing with one seat per diameter
+  (Ø2.9 to 3.2 by default), marked with 1, 2, 3… notches. It finds the diameter that grips.
+- **Heads** (`src/geometry/mounts.ts`), one fixing screw each, head sunk in from the wall side:
+  - `wall`: a keyhole that hangs on a screw in the wall;
+  - `skadis`: a hook for the slots of an IKEA SKÅDIS pegboard (nominal 5 × 15 mm slot, 5 mm board: to be
+    measured); it goes in and drops 6 mm behind the board; it prints standing, without supports;
+  - `magnet`: a cup for a disc magnet (`MAGNET_D` × `MAGNET_T`, 10 × 3 by default) over the fixing screw. The
+    magnet slides in from the open side under a 45° lip (`MAGNET_LIP`, 0.6 mm) that holds it together with
+    the glue; the open side goes down on the wall. `MAGNET_LIP` 0: plain cup, magnet pressed in from the top.
+- **Wire grooves** (idea in test, on the same coupon): instead of running behind the sign, the jumper wires
+  lie in a groove open on the back, under the channel, between the two through holes of a cut. 3, 4 and
+  5 mm wide, 2.5 mm deep, with a 0.3 mm lip per side that holds the wires. Never where an anchor is: in a
+  narrow channel there is no room to go around an insert.
+- **Print test of 21 November 2026** (PLA): the Ø3.2 seat holds the M2.5 × 4 insert well; the 5 mm groove
+  takes the wires.
+- **Open**: anti-rotation of a head held by one screw;
+  how the configurator picks the anchors to use and, for SKÅDIS, brings the hooks onto the grid of the
+  board; a 1:1 drilling template for the wall; number of magnets from the weight of the sign; BOM and price.

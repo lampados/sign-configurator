@@ -3,6 +3,11 @@
 // Part B (corners): zig-zag of straights 3·HINGE_PITCH long with sharp corners.
 // Part D (tilt): four R10 arcs, 40 mm straights, floor rotated about the tangent.
 // Part E (joints): corners 90°, 90°, 120° with a CORNER_POCKET. In the sample only.
+// Strip mount "wall" (parts A and B only): the strip stands on a channel wall and bends the way it rolls
+// on its reel, so the channel keeps its nominal width everywhere and a round hole replaces each wire slot.
+// The wall mount also gives a diffuser: a plate resting on a step of the housing (DIFFUSER_LEDGE), with a
+// skirt that goes down along the wall facing the LEDs. Printed in white it is the reflector, so the
+// housing stays in one colour.
 // Markers without text: through holes in the floor before every bend, notches on the outer edge.
 // As in the sign: DIN/DOUT wire slots over the whole end of the channel (holes.ts).
 import type { Box, CrossSection, ErrorStatus, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
@@ -14,10 +19,83 @@ import { COB_5MM, resolveParams, type Params, totalHeight } from '../config';
  */
 const DEFAULT_PARAMS = resolveParams({ STRIP_ID: COB_5MM.id });
 import { planChamfer, profiledBody, type ChamferPlan } from '../geometry/edgeProfile';
-import { lipChamferSolid, wireSlotCuts, wireSlotSection, type SlotEnd } from '../geometry/holes';
+import {
+  lipChamferSolid,
+  wireHoleD,
+  wireHoleSection,
+  wireSlotCuts,
+  wireSlotSection,
+  type SlotEnd,
+} from '../geometry/holes';
 import { getManifold } from '../geometry/manifold';
 
 export type BendTestKind = 'arcs' | 'corners' | 'bank' | 'joints';
+
+/**
+ * Where the strip sits. `floor`: flat on the floor, it has to bend edgewise to follow a curve.
+ * `wall`: standing on a wall, LEDs facing the opposite wall, it bends on its easy axis.
+ */
+export type StripMount = 'floor' | 'wall';
+
+/** Parts that exist with each mount: tilt (D) and corner pockets (E) only make sense on the floor. */
+export const MOUNT_KINDS: Readonly<Record<StripMount, readonly BendTestKind[]>> = {
+  floor: ['arcs', 'corners', 'bank', 'joints'],
+  wall: ['arcs', 'corners'],
+};
+
+/** Wall mount: air above the standing strip, below the diffuser, mm. */
+export const WALL_MOUNT_HEADROOM = 2;
+/** Wall mount: narrowest channel a finger can still press the strip into, mm. */
+export const WALL_MOUNT_MIN_W = 10;
+
+/** Wall mount: step the diffuser rests on, mm. Wider than a print tolerance, narrower than the wall. */
+export const WALL_DIFFUSER_LEDGE = 1.0;
+/** Wall mount: skirt of the diffuser, two 0.4 mm perimeters. */
+export const WALL_DIFFUSER_SKIRT_T = 0.8;
+
+/** Channel that suits a strip `stripW` wide standing on the wall. */
+export function wallMountChannel(stripW: number, channelW: number): { CHANNEL_W: number; CHANNEL_DEPTH: number } {
+  return {
+    CHANNEL_W: Math.max(channelW, WALL_MOUNT_MIN_W),
+    CHANNEL_DEPTH: Math.round((stripW + WALL_MOUNT_HEADROOM + DEFAULT_PARAMS.DIFFUSER_T) * 10) / 10,
+  };
+}
+
+/** Wall mount: what does not fit, in words. Empty with the strip on the floor. */
+export function mountWarnings(
+  mount: StripMount,
+  p: Pick<BendTestParams, 'CHANNEL_W' | 'CHANNEL_DEPTH' | 'STRIP_W' | 'STRIP_T'> &
+    Partial<Pick<BendTestParams, 'WALL' | 'DIFFUSER_T' | 'DIFFUSER_LEDGE' | 'DIFFUSER_CLEARANCE' | 'DIFFUSER_SKIRT_T'>>,
+): string[] {
+  if (mount !== 'wall') return [];
+  const out: string[] = [];
+  const plate = Math.max(p.DIFFUSER_T ?? 0, 0);
+  const room = p.CHANNEL_DEPTH - plate;
+  if (room < p.STRIP_W) {
+    out.push(
+      plate > 0
+        ? `Channel ${p.CHANNEL_DEPTH} mm deep: under the ${plate} mm diffuser the ${p.STRIP_W} mm strip on the wall does not fit.`
+        : `Channel ${p.CHANNEL_DEPTH} mm deep: the ${p.STRIP_W} mm strip standing on the wall sticks out.`,
+    );
+  }
+  const skirt = plate > 0 ? Math.max(p.DIFFUSER_SKIRT_T ?? 0, 0) + Math.max(p.DIFFUSER_CLEARANCE ?? 0, 0) : 0;
+  if (p.CHANNEL_W - skirt < p.STRIP_T) {
+    out.push(`Channel ${p.CHANNEL_W} mm wide: no room for the ${p.STRIP_T} mm strip on the wall next to the skirt.`);
+  }
+  const ledge = Math.max(p.DIFFUSER_LEDGE ?? 0, 0);
+  if (plate > 0 && !(ledge > 0)) {
+    out.push('DIFFUSER_LEDGE 0: on the side without skirt nothing holds the diffuser, it can tip into the channel.');
+  }
+  if (plate > 0 && p.WALL !== undefined && p.WALL - ledge < MIN_SEAT_WALL) {
+    out.push(`DIFFUSER_LEDGE ${ledge} mm leaves ${(p.WALL - ledge).toFixed(1)} mm of wall around the diffuser.`);
+  }
+  return out;
+}
+
+/** Thinnest wall left beside the seat of the diffuser before a warning, mm. */
+const MIN_SEAT_WALL = 0.8;
+/** The skirt stops this much above the floor: the plate rests on the step, not on the skirt. */
+export const SKIRT_FLOOR_GAP = 0.3;
 
 export const BEND_RADII: readonly number[] = [40, 25, 15, 10, 7];
 export const BEND_ANGLES_DEG: readonly number[] = [30, 45, 60, 75, 90];
@@ -60,7 +138,12 @@ const ROUND_SEGMENTS = 96;
 const PACK_GAP = 4;
 const PACK_STEP = 0.5;
 
-export type BendTestParams = Pick<
+/** Diffuser of the wall mount: thickness of the skirt along the wall facing the LEDs (0 = plate only). */
+export interface DiffuserSkirtParams {
+  DIFFUSER_SKIRT_T: number;
+}
+
+export type BendTestParams = DiffuserSkirtParams & Pick<
   Params,
   | 'CHANNEL_W'
   | 'CHANNEL_DEPTH'
@@ -73,6 +156,10 @@ export type BendTestParams = Pick<
   | 'WIRE_SLOT_W'
   | 'WIRE_SLOT_L'
   | 'SLOT_LIP_CHAMFER'
+  | 'WIRE_HOLE_D'
+  | 'DIFFUSER_T'
+  | 'DIFFUSER_CLEARANCE'
+  | 'DIFFUSER_LEDGE'
   | 'EDGE_PROFILE'
   | 'CHAMFER_SIZE'
   | 'CHAMFER_ANGLE'
@@ -81,6 +168,8 @@ export type BendTestParams = Pick<
 
 export interface BendTestOptions {
   kind: BendTestKind;
+  /** Default `floor`. */
+  mount?: StripMount;
   params?: Partial<BendTestParams>;
   /** true: one part for every width of `variantWidths(CHANNEL_W)`, marked with 1/2 notches. */
   variants?: boolean;
@@ -96,8 +185,16 @@ export interface BendTestPiece {
 
 export interface BendTestResult {
   kind: BendTestKind;
+  mount: StripMount;
+  /** Wall mount: channel too shallow or too narrow for the standing strip. */
+  warnings: string[];
   /** To be freed with `delete()` by the caller. */
   manifold: Manifold;
+  /**
+   * Wall mount with DIFFUSER_T > 0: the diffusers of all the pieces, turned over for printing (plate on
+   * the bed, skirt up). To be freed with `delete()` by the caller.
+   */
+  diffuser: Manifold | undefined;
   status: ErrorStatus;
   bounds: Box;
   pieces: BendTestPiece[];
@@ -379,7 +476,7 @@ function orientedRect(c: Vec2, t: Vec2, n: Vec2, along: number, n0: number, n1: 
   ];
 }
 
-/** Markers + slots. Part E adds a pocket per corner. */
+/** Markers + slots (or round holes, on the wall). Part E adds a pocket per corner. */
 export function expectedHoleCount(path: CenterPath): number {
   return markHoleCenters(path).length + wireSlots(path).length + (path.cornerPockets ? path.bends.length : 0);
 }
@@ -418,12 +515,13 @@ function notchPolygons(path: CenterPath, count: number, outerHalf: number): Vec2
 
 /**
  * Plan footprint of the channel (void): rounded end at the extremity,
- * widened on the inner side of arcs and corners.
+ * widened on the inner side of arcs and corners (strip on the floor only).
  */
 export function channelSection(
   wasm: ManifoldToplevel,
   path: CenterPath,
   p: Pick<BendTestParams, 'CHANNEL_W' | 'STRIP_W' | 'STRIP_T' | 'HINGE_PITCH' | 'BANK_TRANSITION_L'>,
+  mount: StripMount = 'floor',
 ): CrossSection {
   const { CrossSection } = wasm;
   const halfW = p.CHANNEL_W / 2;
@@ -434,6 +532,8 @@ export function channelSection(
     const centerline = path.points;
     const centre = tmp(new CrossSection(ribbon(centerline, RIBBON_HALF), 'NonZero'));
     fills.push(tmp(centre.offset(halfW - RIBBON_HALF, 'Round', 2, ROUND_SEGMENTS)));
+    // On the wall the strip follows the wall itself: no room to add for chords or pivots.
+    if (mount === 'wall') return CrossSection.union(fills);
 
     for (const bend of path.bends) {
       if (bend.arc) {
@@ -474,6 +574,8 @@ export function channelSection(
 interface Piece {
   solid: Manifold;
   outline: CrossSection;
+  /** Wall mount: diffuser in its place on the housing. */
+  diffuser: Manifold | undefined;
 }
 
 function rampRadians(s: number, span: BankSpan, transition: number): number {
@@ -675,7 +777,7 @@ function bankedChannelVoid(wasm: ManifoldToplevel, path: CenterPath, channel: Cr
 /** Corner pocket: union of the two slots at full width, chamfer on the two entries. */
 function cornerPocketSolids(wasm: ManifoldToplevel, channel: CrossSection, path: CenterPath, p: BendTestParams): Manifold[] {
   const { CrossSection } = wasm;
-  const wide = { ...p, WIRE_SLOT_W: p.CHANNEL_W };
+  const wide = { ...p, WIRE_SLOT_W: p.CHANNEL_W, WIRE_HOLE_D: 0 };
   const cuts: Manifold[] = [];
   for (const bend of path.bends) {
     const ends: SlotEnd[] = [
@@ -710,19 +812,105 @@ function cornerPocketSolids(wasm: ManifoldToplevel, channel: CrossSection, path:
   return cuts;
 }
 
+/** Diameter of the round holes of the wall mount: WIRE_HOLE_D, never wider than the channel. */
+export function wallWireHoleD(p: Pick<BendTestParams, 'WIRE_HOLE_D' | 'CHANNEL_W'>): number {
+  return wireHoleD(p);
+}
+
+/**
+ * Wall mount: a round through hole centred on each end of the path, inside the rounded end of the
+ * channel. Nothing descends into it but the wires, or the connector if WIRE_HOLE_D lets it through.
+ */
+function wallWireHoles(wasm: ManifoldToplevel, channel: CrossSection, path: CenterPath, p: BendTestParams): Manifold[] {
+  const d = wallWireHoleD(p);
+  if (!(d > 0)) return [];
+  return wireSlots(path).map((slot) => {
+    const section = wireHoleSection(wasm, channel, slot.center, d);
+    const extruded = section.extrude(p.FLOOR + 2);
+    const hole = extruded.translate([0, 0, -1]);
+    if (hole !== extruded) extruded.delete();
+    section.delete();
+    return hole;
+  });
+}
+
+/** Seat of the diffuser: the channel grown by DIFFUSER_LEDGE, cut in the top DIFFUSER_T. Null without a step. */
+function diffuserSeat(channel: CrossSection, p: BendTestParams): CrossSection | null {
+  const ledge = Math.max(p.DIFFUSER_LEDGE, 0);
+  if (!(ledge > 0) || !(p.DIFFUSER_T > 0)) return null;
+  return channel.offset(ledge, 'Round', 2, ROUND_SEGMENTS);
+}
+
+/**
+ * Plan region on one side of the path: from the centreline to `reach` on the right (DIN → DOUT).
+ * The strip stands on the left wall, the skirt of the diffuser goes down along the right one.
+ */
+function rightSide(wasm: ManifoldToplevel, path: CenterPath, reach: number): CrossSection {
+  const pts = path.points;
+  const shifted: Vec2[] = pts.map((pt, i) => {
+    const prev = pts[i - 1];
+    const next = pts[i + 1];
+    const tIn = prev ? unit(sub(pt, prev)) : undefined;
+    const tOut = next ? unit(sub(next, pt)) : undefined;
+    const n1 = leftNormal(tIn ?? tOut!);
+    const n2 = leftNormal(tOut ?? tIn!);
+    const mid = unit(add(n1, n2));
+    return sub(pt, scale(mid, reach / dot(mid, n1)));
+  });
+  return new wasm.CrossSection([[...pts, ...shifted.reverse()]], 'NonZero');
+}
+
+/**
+ * Diffuser of the wall mount, in its place: a plate DIFFUSER_T thick in the seat (or in the channel,
+ * without a step) and, under it, a skirt DIFFUSER_SKIRT_T thick against the right wall, down to
+ * SKIRT_FLOOR_GAP from the floor.
+ */
+function wallDiffuser(
+  wasm: ManifoldToplevel,
+  path: CenterPath,
+  channel: CrossSection,
+  seat: CrossSection,
+  p: BendTestParams,
+): Manifold {
+  const { Manifold } = wasm;
+  const temps: { delete(): void }[] = [];
+  const keep = <T extends { delete(): void }>(x: T): T => (temps.push(x), x);
+  try {
+    const clearance = Math.max(p.DIFFUSER_CLEARANCE, 0);
+    const shrink = (section: CrossSection): CrossSection =>
+      clearance > 0 ? keep(section.offset(-clearance, 'Round', 2, ROUND_SEGMENTS)) : section;
+    const top = totalHeight(p);
+    const plate = keep(keep(shrink(seat).extrude(p.DIFFUSER_T)).translate([0, 0, top - p.DIFFUSER_T]));
+    const skirtT = Math.max(p.DIFFUSER_SKIRT_T, 0);
+    const skirtH = p.CHANNEL_DEPTH - p.DIFFUSER_T - SKIRT_FLOOR_GAP;
+    if (!(skirtT > 0) || !(skirtH > 0)) return Manifold.union([plate]);
+    const inner = shrink(channel);
+    const core = keep(inner.offset(-skirtT, 'Round', 2, ROUND_SEGMENTS));
+    const ring = keep(inner.subtract(core));
+    const side = keep(rightSide(wasm, path, p.CHANNEL_W));
+    const band = keep(ring.intersect(side));
+    // 0.01 into the plate: one solid, not two touching ones.
+    const skirt = keep(keep(band.extrude(skirtH + 0.01)).translate([0, 0, p.FLOOR + SKIRT_FLOOR_GAP]));
+    return Manifold.union([plate, skirt]);
+  } finally {
+    for (const t of new Set(temps)) t.delete();
+  }
+}
+
 function buildPiece(
   wasm: ManifoldToplevel,
   path: CenterPath,
   p: BendTestParams,
   notches: number,
   chamfer: ChamferPlan,
+  mount: StripMount,
 ): Piece {
   const { CrossSection, Manifold } = wasm;
   const temps: { delete(): void }[] = [];
   const keep = <T extends { delete(): void }>(x: T): T => (temps.push(x), x);
 
   try {
-    const channel = keep(channelSection(wasm, path, p));
+    const channel = keep(channelSection(wasm, path, p, mount));
     let outline = channel.offset(p.WALL, 'Round', 2, ROUND_SEGMENTS);
     if (notches > 0) {
       keep(outline);
@@ -739,12 +927,21 @@ function buildPiece(
     const holes = markHoleCenters(path).map((c) =>
       keep(Manifold.cylinder(p.FLOOR + 2, r, r, MARK_HOLE_SEGMENTS).translate([c[0], c[1], -1])),
     );
-    const slots = wireSlotCuts(wasm, channel, wireSlots(path).map(slotEnd), p).map((cut) => keep(cut));
+    const slots =
+      mount === 'wall'
+        ? wallWireHoles(wasm, channel, path, p).map((cut) => keep(cut))
+        : wireSlotCuts(wasm, channel, wireSlots(path).map(slotEnd), { ...p, WIRE_HOLE_D: 0 }).map((cut) => keep(cut));
     const pockets = path.cornerPockets ? cornerPocketSolids(wasm, channel, path, p).map((cut) => keep(cut)) : [];
-    const solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets]);
-    return { solid, outline };
+    const seat = mount === 'wall' ? diffuserSeat(channel, p) : null;
+    if (seat) keep(seat);
+    const seatCut = seat
+      ? [keep(keep(seat.extrude(p.DIFFUSER_T + 1)).translate([0, 0, totalHeight(p) - p.DIFFUSER_T]))]
+      : [];
+    const solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
+    const diffuser = mount === 'wall' && p.DIFFUSER_T > 0 ? wallDiffuser(wasm, path, channel, seat ?? channel, p) : undefined;
+    return { solid, outline, diffuser };
   } finally {
-    for (const t of temps) t.delete();
+    for (const t of new Set(temps)) t.delete();
   }
 }
 
@@ -796,6 +993,11 @@ export function resolveBendTestParams(overrides: Partial<BendTestParams> = {}): 
     WIRE_SLOT_W: DEFAULT_PARAMS.WIRE_SLOT_W,
     WIRE_SLOT_L: DEFAULT_PARAMS.WIRE_SLOT_L,
     SLOT_LIP_CHAMFER: DEFAULT_PARAMS.SLOT_LIP_CHAMFER,
+    WIRE_HOLE_D: DEFAULT_PARAMS.WIRE_HOLE_D,
+    DIFFUSER_T: DEFAULT_PARAMS.DIFFUSER_T,
+    DIFFUSER_CLEARANCE: DEFAULT_PARAMS.DIFFUSER_CLEARANCE,
+    DIFFUSER_LEDGE: WALL_DIFFUSER_LEDGE,
+    DIFFUSER_SKIRT_T: WALL_DIFFUSER_SKIRT_T,
     EDGE_PROFILE: DEFAULT_PARAMS.EDGE_PROFILE,
     CHAMFER_SIZE: DEFAULT_PARAMS.CHAMFER_SIZE,
     CHAMFER_ANGLE: DEFAULT_PARAMS.CHAMFER_ANGLE,
@@ -814,9 +1016,28 @@ function channelParams(base: BendTestParams, channelW: number): BendTestParams {
   };
 }
 
+/** The diffusers side by side as the housings, then turned over: plate on the bed at Z = 0, skirt up. */
+function printReadyDiffusers(
+  wasm: ManifoldToplevel,
+  parts: readonly { solid: Manifold | undefined; dy: number }[],
+): Manifold | undefined {
+  const placed = parts.flatMap((part) => (part.solid ? [part.solid.translate([0, part.dy, 0])] : []));
+  if (placed.length === 0) return undefined;
+  const all = wasm.Manifold.union(placed);
+  const turned = all.rotate([180, 0, 0]);
+  const box = turned.boundingBox();
+  const flat = turned.translate([0, 0, -box.min[2]]);
+  for (const m of new Set([...placed, all, turned])) if (m !== flat) m.delete();
+  return flat;
+}
+
 export async function buildBendTest(options: BendTestOptions): Promise<BendTestResult> {
   const wasm = await getManifold();
   const base = resolveBendTestParams(options.params);
+  const mount = options.mount ?? 'floor';
+  if (!MOUNT_KINDS[mount].includes(options.kind)) {
+    throw new Error(`Part "${options.kind}" exists only with the strip on the floor.`);
+  }
   const path = bendTestPath(options.kind, base.HINGE_PITCH);
   const specs = options.variants
     ? variantWidths(base.CHANNEL_W).map((w, i) => ({ channelW: w, notches: i + 1 }))
@@ -824,11 +1045,15 @@ export async function buildBendTest(options: BendTestOptions): Promise<BendTestR
 
   // The chamfer depends on WALL and CHANNEL_DEPTH, the same for all the variants.
   const chamfer = planChamfer(base);
-  const pieces = specs.map((s) => buildPiece(wasm, path, channelParams(base, s.channelW), s.notches, chamfer));
+  const pieces = specs.map((s) => buildPiece(wasm, path, channelParams(base, s.channelW), s.notches, chamfer, mount));
   try {
     const offsets = packOffsets(pieces.map((pc) => pc.outline));
     const placed = pieces.map((pc, i) => pc.solid.translate([0, offsets[i]!, 0]));
     const manifold = wasm.Manifold.union(placed);
+    const diffuser = printReadyDiffusers(
+      wasm,
+      pieces.map((pc, i) => ({ solid: pc.diffuser, dy: offsets[i]! })),
+    );
     const info = specs.map((s, i) => ({
       ...s,
       offsetY: offsets[i]!,
@@ -837,18 +1062,22 @@ export async function buildBendTest(options: BendTestOptions): Promise<BendTestR
     for (const m of placed) m.delete();
     return {
       kind: options.kind,
+      mount,
+      warnings: mountWarnings(mount, base),
       manifold,
+      diffuser,
       status: manifold.status(),
       bounds: manifold.boundingBox(),
       pieces: info,
       pathLength: path.length,
-      expectedHoles: expectedHoleCount(path),
+      expectedHoles: expectedHoleCount(path) - (mount === 'wall' && !(wallWireHoleD(base) > 0) ? wireSlots(path).length : 0),
       chamfer,
     };
   } finally {
     for (const pc of pieces) {
       pc.solid.delete();
       pc.outline.delete();
+      pc.diffuser?.delete();
     }
   }
 }

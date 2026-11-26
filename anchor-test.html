@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Anchor test</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 0 1rem 1rem; color: #222; }
+      nav { padding: 0.5rem 0; }
+      main { display: grid; grid-template-columns: 21rem 1fr; gap: 1rem; }
+      fieldset { border: 1px solid #ccc; border-radius: 4px; margin: 0 0 0.75rem; }
+      label { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 0.25rem 0; }
+      label input[type='number'] { width: 5.5rem; }
+      button { margin: 0.25rem 0.25rem 0.25rem 0; padding: 0.4rem 0.8rem; }
+      #viewer { min-height: 70vh; background: #1d1f24; border-radius: 4px; position: relative; }
+      #report { font-size: 0.85rem; white-space: pre-wrap; background: #f4f4f4; padding: 0.5rem; border-radius: 4px; }
+      #report.error { background: #fde8e8; color: #8a1010; }
+      .legend { font-size: 0.85rem; }
+      .legend dt { font-weight: 600; margin-top: 0.4rem; }
+      .legend dd { margin-left: 1rem; }
+      @media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <nav><a href="./index.html">Customer</a> · <a href="./bend-test.html">Bend test</a> · <a href="./anchor-test.html">Anchor test</a> · <a href="./spec.html">Spec</a></nav>
+    <main id="app">
+      <aside>
+        <h1>Anchor test</h1>
+        <form id="controls">
+          <fieldset>
+            <legend>Threaded insert (mm)</legend>
+            <label>INSERT_D <input name="INSERT_D" type="number" step="0.1" min="1" /></label>
+            <label>INSERT_L <input name="INSERT_L" type="number" step="0.1" min="1" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Seats (mm)</legend>
+            <label>SEAT_D_FIRST <input name="SEAT_D_FIRST" type="number" step="0.05" min="1" /></label>
+            <label>SEAT_D_STEP <input name="SEAT_D_STEP" type="number" step="0.05" min="0" /></label>
+            <label>SEAT_COUNT <input name="SEAT_COUNT" type="number" step="1" min="1" max="8" /></label>
+            <label>SEAT_EXTRA_DEPTH <input name="SEAT_EXTRA_DEPTH" type="number" step="0.1" min="0" /></label>
+            <label>SEAT_SKIN <input name="SEAT_SKIN" type="number" step="0.1" min="0" /></label>
+            <label>SEAT_MODE
+              <select name="SEAT_MODE">
+                <option value="floor">floor: thicker floor, prints flat</option>
+                <option value="boss">boss: standoff on the back</option>
+              </select>
+            </label>
+            <label>BOSS_WALL <input name="BOSS_WALL" type="number" step="0.1" min="0.8" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Wire grooves (mm)</legend>
+            <label>GROOVE_W_FIRST <input name="GROOVE_W_FIRST" type="number" step="0.1" min="1" /></label>
+            <label>GROOVE_W_STEP <input name="GROOVE_W_STEP" type="number" step="0.1" min="0" /></label>
+            <label>GROOVE_COUNT <input name="GROOVE_COUNT" type="number" step="1" min="0" max="6" /></label>
+            <label>GROOVE_DEPTH <input name="GROOVE_DEPTH" type="number" step="0.1" min="0.5" /></label>
+            <label>GROOVE_LIP <input name="GROOVE_LIP" type="number" step="0.05" min="0" /></label>
+            <label>GROOVE_HOLE_D <input name="GROOVE_HOLE_D" type="number" step="0.5" min="1" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Housing (mm)</legend>
+            <label>CHANNEL_W <input name="CHANNEL_W" type="number" step="0.1" min="1" /></label>
+            <label>CHANNEL_DEPTH <input name="CHANNEL_DEPTH" type="number" step="0.1" min="1" /></label>
+            <label>WALL <input name="WALL" type="number" step="0.1" min="0.8" /></label>
+            <label>FLOOR <input name="FLOOR" type="number" step="0.1" min="1" /></label>
+          </fieldset>
+          <fieldset>
+            <legend>Mount heads (mm)</legend>
+            <label>FIX_HOLE_D <input name="FIX_HOLE_D" type="number" step="0.1" min="1" /></label>
+            <label>FIX_HEAD_D <input name="FIX_HEAD_D" type="number" step="0.1" min="1" /></label>
+            <label>STANDOFF <input name="STANDOFF" type="number" step="0.5" min="1" /></label>
+            <label>WALL_HEAD_D <input name="WALL_HEAD_D" type="number" step="0.5" min="1" /></label>
+            <label>WALL_SHANK_D <input name="WALL_SHANK_D" type="number" step="0.5" min="1" /></label>
+            <label>SKADIS_SLOT_W <input name="SKADIS_SLOT_W" type="number" step="0.1" min="1" /></label>
+            <label>SKADIS_SLOT_H <input name="SKADIS_SLOT_H" type="number" step="0.1" min="1" /></label>
+            <label>SKADIS_BOARD_T <input name="SKADIS_BOARD_T" type="number" step="0.1" min="1" /></label>
+            <label>MAGNET_D <input name="MAGNET_D" type="number" step="0.5" min="1" /></label>
+            <label>MAGNET_T <input name="MAGNET_T" type="number" step="0.5" min="0.5" /></label>
+            <label>MAGNET_LIP <input name="MAGNET_LIP" type="number" step="0.1" min="0" /></label>
+          </fieldset>
+          <button type="submit">Generate</button>
+          <button type="button" id="download" disabled>Download coupon</button>
+          <button type="button" id="download-wall" disabled>Wall head</button>
+          <button type="button" id="download-skadis" disabled>SKÅDIS head</button>
+          <button type="button" id="download-magnet" disabled>Magnet head</button>
+        </form>
+        <pre id="report">Loading manifold…</pre>
+        <dl class="legend">
+          <dt>What it is</dt>
+          <dd>The coupon is a straight stretch of housing with one blind seat per diameter, opened from the back like the anchor holes of the sign. Print it as the sign is printed, back on the bed.</dd>
+          <dt>Notches on the edge</dt>
+          <dd>1, 2, 3… notches beside each seat: 1 is SEAT_D_FIRST, each next one is SEAT_D_STEP wider.</dd>
+          <dt>What to check</dt>
+          <dd>Press each insert in with the soldering iron from the back. The right seat lets it sink flush without the plastic bulging into the channel, and holds when you tighten an M3 screw and pull on it.</dd>
+          <dt>Wire grooves</dt>
+          <dd>After the seats, on the back: one open groove per width, each between two through holes, like a jumper between two cuts of the strip. 1, 2, 3… notches on the other edge. Pass the wires down a hole, press them into the groove and up the next hole: check that they go in, stay in (GROOVE_LIP closes the mouth a little) and that nothing shows through under the strip.</dd>
+          <dt>Mount heads</dt>
+          <dd>Each is fixed with one screw from the wall side into an insert. Wall: a keyhole that hangs on a wall screw. SKÅDIS: a hook that goes into a slot and drops behind the board; it prints standing, as shown. Magnet: fit the screw first, then slide the magnet in from the open side, under the lip (MAGNET_LIP 0: plain cup, magnet pressed in from the top); mount it with the open side down, so the weight of the sign pushes the magnet against the closed end. The slot and board sizes are nominal: measure your board.</dd>
+          <dt>floor / boss</dt>
+          <dd>The seat is INSERT_L + SEAT_EXTRA_DEPTH deep and leaves SEAT_SKIN under the strip. "floor" thickens the whole floor to make room; "boss" keeps FLOOR and adds a standoff on the back, which needs supports.</dd>
+        </dl>
+      </aside>
+      <div id="viewer"></div>
+    </main>
+    <script type="module" src="/src/tools/anchorTest.ts"></script>
+  </body>
+</html>

@@ -12,7 +12,10 @@ import {
   channelSection,
   cornerOuterRadius,
   markHoleCenters,
+  mountWarnings,
   resolveBendTestParams,
+  SKIRT_FLOOR_GAP,
+  wallMountChannel,
   sagitta,
   wireSlots,
   type BendTestKind,
@@ -197,7 +200,13 @@ describe('bend test: channel', () => {
       const wasm = await getManifold();
       try {
         for (const slot of slots) {
-          const section = wireSlotSection(wasm, channel, { at: slot.center, outward: slot.outward }, P);
+          // On the floor the bend test keeps the slot: the round hole belongs to the wall mount.
+          const section = wireSlotSection(
+            wasm,
+            channel,
+            { at: slot.center, outward: slot.outward },
+            { ...P, WIRE_HOLE_D: 0 },
+          );
           try {
             const half = P.CHANNEL_W / 2;
             const along = (d: number): Vec2 => add(slot.center, scale(slot.outward, d));
@@ -380,4 +389,145 @@ describe('bend test: solids', () => {
       }
     });
   }
+});
+
+describe('bend test: strip on the wall', () => {
+  /** 12 mm strip standing on the wall of a 10 mm channel: 12 + 2 of air + the 1.2 mm diffuser. */
+  const WALL = { STRIP_W: 12, STRIP_T: 2, ...wallMountChannel(12, 5.4), WIRE_HOLE_D: 8 };
+
+  it('the proposed channel is deeper than the strip is wide, and wide enough for a finger', () => {
+    expect(WALL.CHANNEL_DEPTH).toBe(15.2);
+    expect(WALL.CHANNEL_W).toBe(10);
+    expect(wallMountChannel(5, 15)).toEqual({ CHANNEL_W: 15, CHANNEL_DEPTH: 8.2 });
+  });
+
+  it('A: the channel keeps its width on the arcs, no room added for the chords', async () => {
+    const wasm = await getManifold();
+    const path = bendTestPath('arcs');
+    const p = resolveBendTestParams(WALL);
+    const wall = channelSection(wasm, path, p, 'wall');
+    const floor = channelSection(wasm, path, p, 'floor');
+    try {
+      expect(wall.area()).toBeLessThan(floor.area());
+      const half = p.CHANNEL_W / 2;
+      for (const bend of path.bends) {
+        const { center, radius, points } = bend.arc!;
+        const mid = points[Math.floor(points.length / 2)]!;
+        const out = scale(sub(mid, center), 1 / radius);
+        for (const side of [1, -1]) {
+          expect(await areaOutside(wall, square(add(mid, scale(out, side * (half - 0.1))), 0.03))).toBeLessThan(1e-9);
+          expect(await areaOutside(wall, square(add(mid, scale(out, side * (half + 0.1))), 0.03))).toBeGreaterThan(0);
+        }
+      }
+    } finally {
+      wall.delete();
+      floor.delete();
+    }
+  });
+
+  for (const kind of KINDS) {
+    it(`${kind}: manifold, markers + 2 round wire holes, as tall as floor + depth`, async () => {
+      const r = await buildBendTest({ kind, mount: 'wall', params: WALL });
+      try {
+        expect(r.status).toBe('NoError');
+        expect(r.mount).toBe('wall');
+        expect(r.warnings).toEqual([]);
+        expect(r.expectedHoles).toBe(HOLES);
+        expect(r.pieces[0]!.genus).toBe(HOLES);
+        expect(r.bounds.max[2] - r.bounds.min[2]).toBeCloseTo(resolveBendTestParams(WALL).FLOOR + WALL.CHANNEL_DEPTH, 6);
+      } finally {
+        r.diffuser?.delete();
+        r.manifold.delete();
+      }
+    });
+  }
+
+  it('WIRE_HOLE_D 0: no wire holes, only the markers', async () => {
+    const r = await buildBendTest({ kind: 'arcs', mount: 'wall', params: { ...WALL, WIRE_HOLE_D: 0 } });
+    try {
+      expect(r.expectedHoles).toBe(HOLES - 2);
+      expect(r.pieces[0]!.genus).toBe(HOLES - 2);
+    } finally {
+      r.diffuser?.delete();
+      r.manifold.delete();
+    }
+  });
+
+  it('a channel shallower than the strip is reported; the floor mount is not', () => {
+    const shallow = { CHANNEL_W: 10, CHANNEL_DEPTH: 8, STRIP_W: 12, STRIP_T: 2 };
+    expect(mountWarnings('wall', shallow)).toHaveLength(1);
+    expect(mountWarnings('floor', shallow)).toEqual([]);
+    // 12 mm of channel hold the strip alone, not the strip under a 1.2 mm diffuser.
+    const tight = { ...resolveBendTestParams(WALL), CHANNEL_DEPTH: 12.5 };
+    expect(mountWarnings('wall', tight).join(' ')).toMatch(/under the 1\.2 mm diffuser/);
+  });
+
+  for (const kind of KINDS) {
+    it(`${kind}: the diffuser is one closed solid, print-ready, as tall as plate + skirt`, async () => {
+      const p = resolveBendTestParams(WALL);
+      const r = await buildBendTest({ kind, mount: 'wall', params: WALL });
+      try {
+        const d = r.diffuser!;
+        expect(d).toBeDefined();
+        expect(d.status()).toBe('NoError');
+        expect(d.genus()).toBe(0);
+        expect(d.decompose()).toHaveLength(1);
+        const box = d.boundingBox();
+        expect(box.min[2]).toBeCloseTo(0, 6);
+        expect(box.max[2]).toBeCloseTo(p.CHANNEL_DEPTH - SKIRT_FLOOR_GAP, 2);
+        // The plate overhangs the channel by the step, minus the clearance, on both sides.
+        const housing = r.bounds;
+        const inset = p.WALL - p.DIFFUSER_LEDGE + p.DIFFUSER_CLEARANCE;
+        expect(box.max[0] - box.min[0]).toBeCloseTo(housing.max[0] - housing.min[0] - 2 * inset, 1);
+        // Plate in the seat + skirt along one wall only: far less than a liner on both walls.
+        const plateArea = d.volume() / p.DIFFUSER_T;
+        expect(plateArea).toBeGreaterThan(r.pathLength * (p.CHANNEL_W + 2 * p.DIFFUSER_LEDGE - 1));
+      } finally {
+        r.manifold.delete();
+        r.diffuser?.delete();
+      }
+    });
+  }
+
+  it('the housing loses exactly the seat: a step DIFFUSER_LEDGE wide in the top DIFFUSER_T', async () => {
+    const p = resolveBendTestParams(WALL);
+    const withSeat = await buildBendTest({ kind: 'arcs', mount: 'wall', params: WALL });
+    const noSeat = await buildBendTest({ kind: 'arcs', mount: 'wall', params: { ...WALL, DIFFUSER_LEDGE: 0 } });
+    try {
+      const lost = noSeat.manifold.volume() - withSeat.manifold.volume();
+      const perimeter = 2 * withSeat.pathLength + Math.PI * p.CHANNEL_W;
+      expect(lost / (perimeter * p.DIFFUSER_LEDGE * p.DIFFUSER_T)).toBeGreaterThan(0.9);
+      expect(lost / (perimeter * p.DIFFUSER_LEDGE * p.DIFFUSER_T)).toBeLessThan(1.15);
+      expect(withSeat.pieces[0]!.genus).toBe(HOLES);
+      expect(noSeat.warnings.join(' ')).toMatch(/DIFFUSER_LEDGE 0/);
+      expect(withSeat.warnings).toEqual([]);
+    } finally {
+      for (const r of [withSeat, noSeat]) {
+        r.manifold.delete();
+        r.diffuser?.delete();
+      }
+    }
+  });
+
+  it('DIFFUSER_SKIRT_T 0: plate only. DIFFUSER_T 0 or strip on the floor: no diffuser', async () => {
+    const plate = await buildBendTest({ kind: 'corners', mount: 'wall', params: { ...WALL, DIFFUSER_SKIRT_T: 0 } });
+    const none = await buildBendTest({ kind: 'corners', mount: 'wall', params: { ...WALL, DIFFUSER_T: 0 } });
+    const floor = await buildBendTest({ kind: 'corners', params: COB });
+    try {
+      const box = plate.diffuser!.boundingBox();
+      expect(box.max[2] - box.min[2]).toBeCloseTo(resolveBendTestParams(WALL).DIFFUSER_T, 6);
+      expect(none.diffuser).toBeUndefined();
+      expect(floor.diffuser).toBeUndefined();
+    } finally {
+      for (const r of [plate, none, floor]) {
+        r.manifold.delete();
+        r.diffuser?.delete();
+      }
+    }
+  });
+
+  it('parts D and E do not exist on the wall', async () => {
+    await expect(buildBendTest({ kind: 'bank', mount: 'wall' })).rejects.toThrow(/floor/);
+    await expect(buildBendTest({ kind: 'joints', mount: 'wall' })).rejects.toThrow(/floor/);
+  });
 });

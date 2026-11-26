@@ -1,17 +1,21 @@
 // Test parts to measure the real HINGE_MAX_DEG and R_MIN of the strip (SPEC §2, §10).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { COB_5MM, resolveParams, type EdgeProfile } from '../config';
-
-// The test parts were made for the COB with notches: the default strip does not bend sideways.
-const DEFAULT_PARAMS = resolveParams({ STRIP_ID: COB_5MM.id });
+import type { EdgeProfile } from '../config';
 import { meshToStl, type StlMesh } from '../export/stl';
 import {
   buildBendTest,
+  MOUNT_KINDS,
+  resolveBendTestParams,
+  wallMountChannel,
   type BendTestKind,
   type BendTestParams,
   type BendTestResult,
+  type StripMount,
 } from './bendTestGeometry';
+
+// The test parts were made for the COB with notches: the default strip does not bend sideways.
+const DEFAULT_PARAMS = resolveBendTestParams();
 
 const BED_WARN_MM = 250;
 /** Distance between A and B in the preview (not in the STLs, which stay separate). */
@@ -28,6 +32,11 @@ const PARAM_KEYS = [
   'WIRE_SLOT_W',
   'WIRE_SLOT_L',
   'SLOT_LIP_CHAMFER',
+  'WIRE_HOLE_D',
+  'DIFFUSER_T',
+  'DIFFUSER_LEDGE',
+  'DIFFUSER_CLEARANCE',
+  'DIFFUSER_SKIRT_T',
   'CHAMFER_SIZE',
   'CHAMFER_ANGLE',
   'LAYER_STEP',
@@ -49,10 +58,36 @@ const downloadBtns: Record<BendTestKind, HTMLButtonElement> = {
   joints: document.querySelector<HTMLButtonElement>('#download-joints')!,
 };
 
+const diffuserBtns: Partial<Record<BendTestKind, HTMLButtonElement>> = {
+  arcs: document.querySelector<HTMLButtonElement>('#download-diffuser-arcs')!,
+  corners: document.querySelector<HTMLButtonElement>('#download-diffuser-corners')!,
+};
+
 const input = (name: string): HTMLInputElement => form.elements.namedItem(name) as HTMLInputElement;
 for (const key of PARAM_KEYS) input(key).value = String(DEFAULT_PARAMS[key]);
 const profileSelect = form.elements.namedItem('EDGE_PROFILE') as HTMLSelectElement;
 profileSelect.value = DEFAULT_PARAMS.EDGE_PROFILE;
+const mountSelect = form.elements.namedItem('STRIP_MOUNT') as HTMLSelectElement;
+const currentMount = (): StripMount => (mountSelect.value === 'wall' ? 'wall' : 'floor');
+/** Channel typed for the floor mount, put back when leaving the wall mount. */
+let floorChannel: { CHANNEL_W: string; CHANNEL_DEPTH: string } | undefined;
+mountSelect.addEventListener('change', () => {
+  if (currentMount() === 'wall') {
+    floorChannel = { CHANNEL_W: input('CHANNEL_W').value, CHANNEL_DEPTH: input('CHANNEL_DEPTH').value };
+    const stripW = input('STRIP_W').valueAsNumber;
+    const channelW = input('CHANNEL_W').valueAsNumber;
+    if (Number.isFinite(stripW) && Number.isFinite(channelW)) {
+      const channel = wallMountChannel(stripW, channelW);
+      input('CHANNEL_W').value = String(channel.CHANNEL_W);
+      input('CHANNEL_DEPTH').value = String(channel.CHANNEL_DEPTH);
+    }
+  } else if (floorChannel) {
+    input('CHANNEL_W').value = floorChannel.CHANNEL_W;
+    input('CHANNEL_DEPTH').value = floorChannel.CHANNEL_DEPTH;
+    floorChannel = undefined;
+  }
+  form.requestSubmit();
+});
 const variantsBox = input('variants');
 variantsBox.addEventListener('change', () => {
   input('CHANNEL_W').disabled = variantsBox.checked;
@@ -152,12 +187,19 @@ function createPreview(container: HTMLElement) {
 
 const preview = createPreview(viewerEl);
 const stls: Partial<Record<BendTestKind, { buffer: ArrayBuffer; name: string }>> = {};
+const diffuserStls: Partial<Record<BendTestKind, { buffer: ArrayBuffer; name: string }>> = {};
 
 function readParams(): Partial<BendTestParams> {
   const params: Partial<BendTestParams> = {};
   for (const key of PARAM_KEYS) {
     const value = input(key).valueAsNumber;
-    const min = key === 'SLOT_LIP_CHAMFER' || key === 'BANK_TRANSITION_L' ? 0 : Number.MIN_VALUE;
+    const min =
+      key === 'SLOT_LIP_CHAMFER' ||
+      key === 'BANK_TRANSITION_L' ||
+      key === 'WIRE_HOLE_D' ||
+      key.startsWith('DIFFUSER_')
+        ? 0
+        : Number.MIN_VALUE;
     if (Number.isFinite(value) && value >= min) params[key] = value;
   }
   params.EDGE_PROFILE = profileSelect.value as EdgeProfile;
@@ -190,17 +232,24 @@ async function generate(): Promise<void> {
   for (const kind of Object.keys(downloadBtns) as BendTestKind[]) {
     downloadBtns[kind].disabled = true;
     delete stls[kind];
+    const diffuserBtn = diffuserBtns[kind];
+    if (diffuserBtn) diffuserBtn.disabled = true;
+    delete diffuserStls[kind];
   }
 
   const variants = variantsBox.checked;
   const params = readParams();
+  const mount = currentMount();
   const t0 = performance.now();
   const lines: string[] = [];
   const meshes: StlMesh[] = [];
+  const diffuserMeshes: StlMesh[] = [];
   let ok = true;
 
-  for (const [i, piece] of PIECES.entries()) {
-    const result = await buildBendTest({ kind: piece.kind, params, variants });
+  const pieces = PIECES.filter((piece) => MOUNT_KINDS[mount].includes(piece.kind));
+  if (mount === 'wall') lines.push('Montaggio: wall (striscia in piedi sulla parete), solo pezzi A e B');
+  for (const [i, piece] of pieces.entries()) {
+    const result = await buildBendTest({ kind: piece.kind, mount, params, variants });
     try {
       const mesh = result.manifold.getMesh();
       meshes.push(mesh);
@@ -211,24 +260,42 @@ async function generate(): Promise<void> {
             ? `Bordi: ${c.profile}, smusso ${c.height.toFixed(2)} × ${c.run.toFixed(2)} mm (alto × largo)`
             : 'Bordi: square',
           ...c.warnings.map((w) => `Warning: ${w}`),
+          ...result.warnings.map((w) => `Warning: ${w}`),
         );
       }
       lines.push(...describe(piece.label, result, mesh));
       ok &&= result.status === 'NoError' && result.pieces.every((p) => p.genus === result.expectedHoles);
       if (result.status === 'NoError') {
         const widths = result.pieces.map((p) => p.channelW.toFixed(1)).join('-');
-        stls[piece.kind] = { buffer: meshToStl(mesh), name: `${piece.file}_W${widths}.stl` };
+        const suffix = mount === 'wall' ? '_wall' : '';
+        stls[piece.kind] = { buffer: meshToStl(mesh), name: `${piece.file}${suffix}_W${widths}.stl` };
         downloadBtns[piece.kind].disabled = false;
+        const diffuserBtn = diffuserBtns[piece.kind];
+        if (result.diffuser && diffuserBtn) {
+          const diffuserMesh = result.diffuser.getMesh();
+          const ready = result.diffuser.status() === 'NoError';
+          ok &&= ready;
+          lines.push(`Diffusore ${piece.label}: ${result.diffuser.status()} · ${diffuserMesh.triVerts.length / 3} triangoli`);
+          if (ready) {
+            diffuserMeshes.push(diffuserMesh);
+            diffuserStls[piece.kind] = {
+              buffer: meshToStl(diffuserMesh),
+              name: `${piece.file}_wall-diffuser_W${widths}.stl`,
+            };
+            diffuserBtn.disabled = false;
+          }
+        }
       }
     } finally {
       result.manifold.delete();
+      result.diffuser?.delete();
     }
   }
 
   lines.push(`(${(performance.now() - t0).toFixed(0)} ms)`);
   report.textContent = lines.join('\n');
   report.classList.toggle('error', !ok);
-  preview.show(meshes);
+  preview.show([...meshes, ...diffuserMeshes]);
 }
 
 form.addEventListener('submit', (e) => {
@@ -239,9 +306,18 @@ form.addEventListener('submit', (e) => {
   });
 });
 
-for (const [kind, btn] of Object.entries(downloadBtns) as [BendTestKind, HTMLButtonElement][]) {
+const downloads: [HTMLButtonElement, () => { buffer: ArrayBuffer; name: string } | undefined][] = [
+  ...(Object.entries(downloadBtns) as [BendTestKind, HTMLButtonElement][]).map(
+    ([kind, btn]) => [btn, () => stls[kind]] as [HTMLButtonElement, () => { buffer: ArrayBuffer; name: string } | undefined],
+  ),
+  ...(Object.entries(diffuserBtns) as [BendTestKind, HTMLButtonElement][]).map(
+    ([kind, btn]) =>
+      [btn, () => diffuserStls[kind]] as [HTMLButtonElement, () => { buffer: ArrayBuffer; name: string } | undefined],
+  ),
+];
+for (const [btn, pick] of downloads) {
   btn.addEventListener('click', () => {
-    const stl = stls[kind];
+    const stl = pick();
     if (!stl) return;
     const url = URL.createObjectURL(new Blob([stl.buffer], { type: 'model/stl' }));
     const a = document.createElement('a');
