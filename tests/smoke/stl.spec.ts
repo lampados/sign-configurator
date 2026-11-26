@@ -13,6 +13,23 @@ async function inViewport(page: Page, selector: string): Promise<void> {
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height + 1);
 }
 
+const MOUNT_FILES = ['mount-wall.stl', 'mount-skadis.stl', 'mount-magnet.stl', 'mounting-sheet-skadis.svg', 'README.txt'].map((file) => `mounts/${file}`);
+
+/** File names of a ZIP without compression, read from the central directory. */
+function zipNames(bytes: Buffer): string[] {
+  const names: string[] = [];
+  const end = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = bytes.readUInt16LE(end + 10);
+  let at = bytes.readUInt32LE(end + 16);
+  for (let i = 0; i < count; i++) {
+    expect(bytes.readUInt32LE(at)).toBe(0x02014b50);
+    const length = bytes.readUInt16LE(at + 28);
+    names.push(bytes.subarray(at + 46, at + 46 + length).toString('utf8'));
+    at += 46 + length + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+  }
+  return names;
+}
+
 async function bytesOf(download: Download): Promise<number> {
   const path = await download.path();
   expect(path).toBeTruthy();
@@ -39,23 +56,22 @@ test('index: Download STL of Ciao Torino, housing and diffuser', async ({ page }
   await inViewport(page, '#download-stl');
   await page.setViewportSize({ width: 1280, height: 720 });
 
+  // One archive with everything: housing, diffuser, mount heads and notes.
   const downloads: Download[] = [];
   page.on('download', (download) => {
     downloads.push(download);
   });
   await button.click();
-  // Housing, diffuser and the archive with the mount heads.
-  await expect.poll(() => downloads.length).toBe(3);
-  expect(downloads.map((d) => d.suggestedFilename())).toContain('ciao-torino-120mm-mounts.zip');
-
-  const byName = new Map<string, Download>();
-  for (const download of downloads) byName.set(download.suggestedFilename(), download);
-  const housing = byName.get('ciao-torino-120mm-housing.stl');
-  const diffuser = byName.get('ciao-torino-120mm-diffuser.stl');
-  expect(housing).toBeTruthy();
-  expect(diffuser).toBeTruthy();
-  expect(await bytesOf(housing!)).toBeGreaterThan(84);
-  expect(await bytesOf(diffuser!)).toBeGreaterThan(84);
+  await expect.poll(() => downloads.length).toBe(1);
+  expect(downloads[0]!.suggestedFilename()).toBe('ciao-torino-120mm.zip');
+  const names = zipNames(await readFile((await downloads[0]!.path())!));
+  expect(names).toEqual([
+    'ciao-torino-120mm-housing.stl',
+    'ciao-torino-120mm-diffuser.stl',
+    ...MOUNT_FILES,
+    'README.txt',
+  ]);
+  expect(await bytesOf(downloads[0]!)).toBeGreaterThan(10_000);
   expectClean(track.problems);
 });
 
@@ -76,20 +92,20 @@ test('index: with the backdrop the download adds the plate as STL and the laser 
     downloads.push(download);
   });
   await button.click();
-  await expect.poll(() => downloads.length).toBe(5);
-  const names = downloads.map((d) => d.suggestedFilename()).sort();
-  expect(names).toEqual([
+  await expect.poll(() => downloads.length).toBe(1);
+  expect(downloads[0]!.suggestedFilename()).toBe('ciao-120mm.zip');
+  const bytes = await readFile((await downloads[0]!.path())!);
+  expect(zipNames(bytes)).toEqual([
+    'ciao-120mm-housing.stl',
+    'ciao-120mm-diffuser.stl',
     'ciao-120mm-backdrop.stl',
     'ciao-120mm-backdrop.svg',
-    'ciao-120mm-diffuser.stl',
-    'ciao-120mm-housing.stl',
-    'ciao-120mm-mounts.zip',
+    ...MOUNT_FILES,
+    'README.txt',
   ]);
-  const svg = downloads.find((d) => d.suggestedFilename().endsWith('.svg'))!;
-  const text = await readFile((await svg.path())!, 'utf8');
+  // Stored without compression: the laser SVG is readable inside the archive.
+  const text = bytes.toString('latin1');
   expect(text).toContain('<svg');
   expect(text).toMatch(/width="[\d.]+mm"/);
-  const plate = downloads.find((d) => d.suggestedFilename() === 'ciao-120mm-backdrop.stl')!;
-  expect(await bytesOf(plate)).toBeGreaterThan(84);
   expectClean(track.problems);
 });

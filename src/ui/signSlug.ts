@@ -23,14 +23,9 @@ export function partFileName(source: string, heightMm: number, part: 'housing' |
   return `${signSlug(source)}-${heightMm}mm-${part}-${index}of${count}.stl`;
 }
 
-/** Archive with all the files of a sign split into pieces. */
+/** The archive "Download STL" saves: all the files of the sign. */
 export function zipFileName(source: string, heightMm: number): string {
   return `${signSlug(source)}-${heightMm}mm.zip`;
-}
-
-/** Archive with the mount heads and the mounting sheet (SPEC §18.1). */
-export function mountsFileName(source: string, heightMm: number): string {
-  return `${signSlug(source)}-${heightMm}mm-mounts.zip`;
 }
 
 /** Laser cutting file of the backdrop (SPEC §13): same name as the STL, in SVG. */

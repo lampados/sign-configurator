@@ -1471,8 +1471,9 @@ they are a few **seats for threaded inserts**, all on one staggered grid, `ANCHO
   M2.5 × 4 insert with 0.6 mm left under the strip (print test of 21 November 2026). The housing is
   18.2 mm tall with a 10 mm strip.
 - **Backdrop.** Its fixing holes are at the same points, Ø `PLATE_FIX_HOLE_D` 2.9 for the M2.5 screw.
-- **Download.** Next to housing and diffuser, `…-mounts.zip` (inside `mounts/` in the archive of a split
-  sign): `mount-wall.stl`, `mount-skadis.stl`, `mount-magnet.stl` (one each, to print as many times as
+- **Download.** "Download STL" always saves one archive, `<name>-<height>mm.zip` (`downloadEntries` in
+  `src/ui/downloadFiles.ts`): housing and diffuser (or their parts), backdrop STL and SVG, a `README.txt`
+  on what each file is and how it prints, and the folder `mounts/`: `mount-wall.stl`, `mount-skadis.stl`, `mount-magnet.stl` (one each, to print as many times as
   there are seats; `src/geometry/mounts.ts`), `mounting-sheet-skadis.svg` (`src/export/mountMap.ts`: the
   sign from the front over the slots, 1:1, the slots that take a hook filled and numbered) and
   `README.txt` (`src/export/mountNotes.ts`). The screw of a hook is `skadisScrewDrop` (18.6 mm) below the

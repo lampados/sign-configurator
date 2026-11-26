@@ -32,7 +32,8 @@ import { startTour, tourSeen, type TourStep } from './tour';
 import { S, customerMessage, customerMessages } from './strings';
 import type { BomBox, BomSupply } from '../export/bom';
 import { BOXES } from '../parts/boxes';
-import { mountsFileName, partFileName, plateSvgFileName, signSlug, stlFileName, zipFileName } from './signSlug';
+import { downloadEntries, type ReadyStl } from './downloadFiles';
+import { signSlug, stlFileName, zipFileName } from './signSlug';
 import { zipStore, type ZipEntry } from '../export/zip';
 import { plateToSvg } from '../export/plate';
 import {
@@ -1271,20 +1272,6 @@ function keepOrDrop(changed: boolean): boolean {
   return true;
 }
 
-interface ReadyStl {
-  housing: ArrayBuffer;
-  diffuser: ArrayBuffer;
-  label: string;
-  heightMm: number;
-  diffuserOn: boolean;
-  /** Backdrop: STL of the plate and laser cutting SVG. */
-  plate: { stl: ArrayBuffer; svg: string } | null;
-  /** Pieces for the print bed (SPEC §14). null: a single piece. */
-  parts: { housing: ArrayBuffer[]; diffuser: ArrayBuffer[] } | null;
-  /** Mount heads, mounting sheet and notes (SPEC §18.1). */
-  mounts: ZipEntry[];
-}
-
 let readyStl: ReadyStl | null = null;
 
 /** What goes in the mounts archive: one head per kind, the sheet for the pegboard, a few lines of notes. */
@@ -1396,37 +1383,9 @@ downloadButton?.addEventListener('click', () => {
   const ready = readyStl;
   if (!ready || downloadButton?.disabled) return;
   countDownload();
-  if (ready.parts) {
-    // Sign split for the bed: all the files in a single archive.
-    const count = ready.parts.housing.length;
-    const files: ZipEntry[] = ready.parts.housing.map((data, i) => ({
-      name: partFileName(ready.label, ready.heightMm, 'housing', i + 1, count),
-      data,
-    }));
-    if (ready.diffuserOn) {
-      ready.parts.diffuser.forEach((data, i) => {
-        files.push({ name: partFileName(ready.label, ready.heightMm, 'diffuser', i + 1, count), data });
-      });
-    }
-    if (ready.plate) {
-      files.push({ name: stlFileName(ready.label, ready.heightMm, 'backdrop'), data: ready.plate.stl });
-      files.push({ name: plateSvgFileName(ready.label, ready.heightMm), data: ready.plate.svg });
-    }
-    for (const file of ready.mounts) files.push({ name: `mounts/${file.name}`, data: file.data });
-    const zip = zipStore(files);
-    saveStl(zipFileName(ready.label, ready.heightMm), zip.buffer as ArrayBuffer, 'application/zip');
-    return;
-  }
-  saveStl(stlFileName(ready.label, ready.heightMm, 'housing'), ready.housing);
-  if (ready.diffuserOn) saveStl(stlFileName(ready.label, ready.heightMm, 'diffuser'), ready.diffuser);
-  if (ready.plate) {
-    saveStl(stlFileName(ready.label, ready.heightMm, 'backdrop'), ready.plate.stl);
-    saveStl(plateSvgFileName(ready.label, ready.heightMm), ready.plate.svg, 'image/svg+xml');
-  }
-  // The heads and the sheet travel together, in one archive: fewer files for the browser to ask about.
-  if (ready.mounts.length > 0) {
-    saveStl(mountsFileName(ready.label, ready.heightMm), zipStore(ready.mounts).buffer as ArrayBuffer, 'application/zip');
-  }
+  // Always one archive: sign, backdrop, mounts and notes together.
+  const zip = zipStore(downloadEntries(ready));
+  saveStl(zipFileName(ready.label, ready.heightMm), zip.buffer as ArrayBuffer, 'application/zip');
 });
 
 let request = 0;
