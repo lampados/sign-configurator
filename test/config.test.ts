@@ -31,8 +31,8 @@ describe('config', () => {
 
   it('total height = FLOOR + CHANNEL_DEPTH', () => {
     expect(totalHeight(DEFAULT_PARAMS)).toBe(DEFAULT_PARAMS.FLOOR + DEFAULT_PARAMS.CHANNEL_DEPTH);
-    // 4 of floor, the 10 mm strip on its edge, 2 of air, 1.2 of diffuser.
-    expect(totalHeight(DEFAULT_PARAMS)).toBeCloseTo(17.2, 9);
+    // 5 of floor, the 10 mm strip on its edge, 2 of air, 1.2 of diffuser.
+    expect(totalHeight(DEFAULT_PARAMS)).toBeCloseTo(18.2, 9);
   });
 
   it('a connector opening at each end, no round holes; the last millimetres carry no strip', () => {

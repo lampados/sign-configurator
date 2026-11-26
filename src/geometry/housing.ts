@@ -8,6 +8,7 @@ import { totalHeight, type Params } from '../config';
 import type { ChainPath } from './chain';
 import { buildDiffuser } from './diffuser';
 import { MIN_TOP_WALL, planChamfer, profiledBody } from './edgeProfile';
+import { MOUNT_MIN_PER_PART, pickMountPoints, type MountLine } from './mountGrid';
 import {
   anchorBossSolid,
   anchorHoleSolid,
@@ -25,6 +26,31 @@ import {
   type AnchorHole,
   type SlotEnd,
 } from './holes';
+
+/** Plastic left between a seat and the outline of the sign, mm. */
+const MOUNT_SEAT_EDGE = 1.0;
+/** Floor left between a seat and a connector opening, mm. */
+const MOUNT_SEAT_CLEAR = 1.5;
+
+function ringArea(poly: readonly Vec2[]): number {
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  return area / 2;
+}
+
+function ringContains(ring: readonly Vec2[], at: Vec2): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]!;
+    const b = ring[j]!;
+    if (a[1] > at[1] !== b[1] > at[1] && at[0] < ((b[0] - a[0]) * (at[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
 
 const RIBBON_HALF = 0.05;
 const ROUND_SEGMENTS = 32;
@@ -93,6 +119,8 @@ export interface HousingModel {
     /** Small holes along the path (`PATH_HOLE_D`), in the channel floor. */
     pathHoles: { segmentId: number; x: number; y: number; d: number }[];
   };
+  /** Grid the anchors sit on (`ANCHOR_GRID`): one of its points and its half pitch. null with the old spacing. */
+  mountGrid: { origin: [number, number]; grid: number; offGrid: { x: number; y: number }[] } | null;
   outline: [number, number][][];
   warnings: string[];
 }
@@ -438,9 +466,45 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
       }
     }
 
+    let mountGrid: HousingModel['mountGrid'] = null;
+    let offGrid: { x: number; y: number }[] = [];
     const blocked = openingOccupies(wasm, [...slots, ...cornerPockets].map((opening) => opening.points));
     try {
-      for (let i = 0; i < request.paths.length; i++) {
+      if (p.ANCHOR_GRID > 0) {
+        // A few seats on the grid of the board instead of a hole every ANCHOR_SPACING: each printed part
+        // (a body of the outline) gets its own.
+        const bodies = outline.decompose();
+        const rings = bodies.map((body) => {
+          const ring = body.toPolygons().reduce<Vec2[]>((big, poly) => (Math.abs(ringArea(poly)) > Math.abs(ringArea(big)) ? poly : big), []);
+          body.delete();
+          return ring;
+        });
+        const lines: MountLine[] = [];
+        for (let i = 0; i < request.paths.length; i++) {
+          const line = silhouette[i];
+          if (!line || line.length < 2 || request.paths[i]!.dot) continue;
+          const mid = pointAlong(line, lengthOf(line) / 2);
+          const part = rings.findIndex((ring) => ring.length >= 3 && ringContains(ring, mid));
+          lines.push({ points: line, part: Math.max(part, 0) });
+        }
+        const seatR = Math.max(p.ANCHOR_HOLE_D, 0) / 2;
+        const picked = pickMountPoints({
+          lines,
+          reach: Math.max(0, halfW + p.WALL - seatR - MOUNT_SEAT_EDGE),
+          openings: [...slots, ...cornerPockets].map((opening) => opening.points),
+          openingClear: seatR + MOUNT_SEAT_CLEAR,
+          grid: p.ANCHOR_GRID,
+        });
+        anchors = picked.points.map((point) => ({ x: point.x, y: point.y, along: 0 }));
+        mountGrid = { origin: [picked.origin[0], picked.origin[1]], grid: p.ANCHOR_GRID, offGrid: [] };
+        for (const part of picked.short) {
+          warnings.push(
+            `Part at (${part.x.toFixed(1)}, ${part.y.toFixed(1)}): ${part.found} mounting points on the ${p.ANCHOR_GRID} mm grid out of ${MOUNT_MIN_PER_PART}; ${part.added} added off the grid, not for a pegboard.`,
+          );
+        }
+        offGrid = picked.points.filter((point) => !point.onGrid).map((point) => ({ x: point.x, y: point.y }));
+      }
+      for (let i = 0; p.ANCHOR_GRID <= 0 && i < request.paths.length; i++) {
         const path = request.paths[i]!;
         const line = silhouette[i];
         if (!line || line.length < 2 || request.paths[i]!.dot) continue;
@@ -579,6 +643,7 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
         dotWires: dotWires.map((hole) => ({ ...hole, d: p.DOT_WIRE_HOLE_D })),
         pathHoles,
       },
+      mountGrid: mountGrid ? { ...mountGrid, offGrid } : null,
       outline: outlinePolys,
       warnings,
     };

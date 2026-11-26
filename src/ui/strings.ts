@@ -161,6 +161,15 @@ export const S = {
     corner: 'Corner radius',
     size: (w: string, h: string, holes: number) => `${w} × ${h} cm · ${holes} holes`,
   },
+  /** How the sign hangs: a choice for the quote, the download has the heads for all three. */
+  mount: {
+    aria: 'Mounting',
+    title: 'Mounting',
+    names: { wall: 'Wall screws', skadis: 'IKEA SKÅDIS', magnet: 'Magnets' },
+    note: (points: number) =>
+      `${points} threaded insert${points === 1 ? '' : 's'} on the back, on the grid of a SKÅDIS pegboard. The download has the three heads and the mounting sheet; this choice is for the quote.`,
+    value: (name: string, points: number) => `${name} · ${points} point${points === 1 ? '' : 's'}`,
+  },
   tech: {
     note: 'These change the printed parts: preview, STL files and order.',
     reset: 'Reset',
@@ -274,6 +283,7 @@ export const S = {
     plateValue: (shape: string, material: string, margin: number) => `${shape} · ${material} · ${margin} mm margin`,
     density: 'LED density',
     controller: 'Controller',
+    mount: 'Mounting',
     plug: 'Plug',
     plugValue: (country: string) => `${country} · 100–240 V`,
     supply: 'Power supply',

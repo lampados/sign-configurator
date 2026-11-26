@@ -966,6 +966,20 @@ input[type="color"] {
   font-size: 0.92rem;
 }
 
+.pane-title {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mount-choice label {
+  flex: 1 1 100px;
+  padding: 0 12px;
+  text-align: center;
+  font-size: 0.92rem;
+}
+
 .pane .is-dimmed {
   opacity: 0.4;
   pointer-events: none;

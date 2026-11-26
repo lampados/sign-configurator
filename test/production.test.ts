@@ -22,6 +22,9 @@ const BENDABLE = resolveParams({
   CONNECTOR_W: 0,
   WIRE_HOLE_D: 8,
   PATH_HOLE_D: 4,
+  ANCHOR_GRID: 0,
+  ANCHOR_HOLE_DEPTH: 3,
+  FLOOR: 4,
 });
 
 const readPublic: FontBytesReader = async (file) => {

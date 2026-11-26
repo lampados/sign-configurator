@@ -11,6 +11,7 @@ import { planSplit, SPLIT_CLEARANCE, type SplitPiece } from '../geometry/split';
 import { rasterize, type GlyphInfo, type RasterizeInput, type TextRaster } from '../geometry/rasterize';
 import { layoutStroke } from '../geometry/strokeLayout';
 import { ledToDiffuserMm, lightPointsFromChains, type LightPoint } from '../geometry/lights';
+import { MOUNT_KINDS, buildMountHead, skadisScrewDrop, type MountKind } from '../geometry/mounts';
 import { getFont, NO_LETTERS } from '../fonts/registry';
 import { applyCoverage, coverSign } from '../geometry/coverage';
 import { buildStrip, buildStripFromPieces, type StripModel } from '../geometry/strip';
@@ -59,6 +60,17 @@ export interface GenerateResult {
   plate: PlateSummary | null;
   /** Pieces for the print bed (SPEC §14). null: housing and diffuser fit the bed whole. */
   split: SplitResult | null;
+  /** Mounting without a backdrop (SPEC §18.1). */
+  mounts: MountsResult;
+}
+
+export interface MountsResult {
+  /** Grid the insert seats sit on; null with the old spacing (`ANCHOR_GRID` 0). */
+  grid: { origin: [number, number]; grid: number; offGrid: { x: number; y: number }[] } | null;
+  /** SKÅDIS hook: how far below the centre of its slot the screw is, mm. */
+  screwDrop: number;
+  /** One head per kind: print as many as there are seats. */
+  heads: { kind: MountKind; mesh: MeshData }[];
 }
 
 export interface SplitResult {
@@ -75,6 +87,25 @@ export interface SplitResult {
 
 /** The backdrop without the mesh: what the cutting SVG, the summary and the preview need. */
 export type PlateSummary = Omit<PlateModel, 'solid'>;
+
+/** The three heads never change: they are built once per worker. */
+let headsCache: Promise<MountsResult['heads']> | null = null;
+
+function mountHeads(): Promise<MountsResult['heads']> {
+  headsCache ??= (async () => {
+    const heads: MountsResult['heads'] = [];
+    for (const kind of MOUNT_KINDS) {
+      const built = await buildMountHead(kind);
+      try {
+        heads.push({ kind, mesh: copyMesh(built.manifold.getMesh()) });
+      } finally {
+        built.manifold.delete();
+      }
+    }
+    return heads;
+  })();
+  return headsCache;
+}
 
 function editSegments(strip: StripModel): EditSegment[] {
   const count = Math.max(strip.paths.length, strip.chains.length);
@@ -309,12 +340,14 @@ export async function generateSign(order: AnyOrder, read?: FontBytesReader): Pro
         params,
       ),
       ledGapMm: ledToDiffuserMm(params),
-      bom: { ...strip.bom, plate: plate ? plateBom(plate) : null },
+      // The seats are those the housing really has: on the grid they are not one every ANCHOR_SPACING.
+      bom: { ...strip.bom, anchorHoles: housing.holes.anchors.length, plate: plate ? plateBom(plate) : null },
       warnings,
       segments: editSegments(strip),
       plateMesh,
       plate,
       split,
+      mounts: { grid: housing.mountGrid, screwDrop: skadisScrewDrop(), heads: await mountHeads() },
     };
   } finally {
     housing.solid.delete();

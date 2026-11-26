@@ -28,6 +28,7 @@ const DEFAULT_PARAMS = resolveParams({
   WIRE_HOLE_D: 8,
   CONNECTOR_L: 0,
   CONNECTOR_W: 0,
+  FLOOR: 4,
 });
 import { planChamfer, profiledBody, type ChamferPlan } from '../geometry/edgeProfile';
 import {

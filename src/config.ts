@@ -16,8 +16,8 @@ export const PLATE_CORNER_R_MAX = 50;
  */
 export const PLATE_MAX_W: number | null = null;
 export const PLATE_MAX_H: number | null = null;
-/** Fixing holes aligned with the anchors, mm. */
-export const PLATE_FIX_HOLE_D = 3.4;
+/** Fixing holes aligned with the anchors, mm: clearance for the M2.5 screw that goes into the insert. */
+export const PLATE_FIX_HOLE_D = 2.9;
 /** Wall mounting holes, mm. */
 export const PLATE_MOUNT_HOLE_D = 5.0;
 /** Distance of the mounting holes from the edge, mm. */
@@ -436,6 +436,13 @@ export interface Params {
   ANCHOR_HOLE_D: number;
   ANCHOR_HOLE_DEPTH: number;
   ANCHOR_SPACING: number;
+  /**
+   * Half pitch of the grid the anchor points sit on, mm: 20 is the grid of the slots of an IKEA SKÅDIS
+   * pegboard (`src/geometry/mountGrid.ts`). A few points per printed part, each a seat for a threaded
+   * insert: hooks, wall keyholes, magnet cups and the screws of the backdrop all use them. 0: a hole
+   * every `ANCHOR_SPACING` along each segment, as before.
+   */
+  ANCHOR_GRID: number;
   ANCHOR_MIN_PER_SEGMENT: number;
   ANCHOR_BOSS: boolean;
   ANCHOR_BOSS_D: number;
@@ -527,10 +534,13 @@ export const DEFAULT_PARAMS: Readonly<Params> = Object.freeze({
   WALL: 2.2,
   WALL_MIN: 1.2,
   MIN_GAP: 1.0,
-  FLOOR: 4.0,
+  // 5 mm of floor: the seat of an M2.5 × 4 insert (Ø3.2, 4.4 deep: print test of 21 November 2026)
+  // leaves 0.6 mm under the strip.
+  FLOOR: 5.0,
   ANCHOR_HOLE_D: 3.2,
-  ANCHOR_HOLE_DEPTH: 3.0,
+  ANCHOR_HOLE_DEPTH: 4.4,
   ANCHOR_SPACING: 70,
+  ANCHOR_GRID: 20,
   ANCHOR_MIN_PER_SEGMENT: 2,
   ANCHOR_BOSS: false,
   ANCHOR_BOSS_D: 8,

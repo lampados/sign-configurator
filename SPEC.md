@@ -1444,18 +1444,39 @@ describes the generator before this date.
 - **Test kits.** The bend test and the anchor test keep their own measurements (COB on the floor, 5.4 mm
   channel) and still build both mounts.
 
-### 18.1 SKÅDIS: where the hooks go (plan, not built)
+### 18.1 Mounting points on the grid of the pegboard
 
-The slots of the board are on a fixed grid (nominal: 5 × 15 mm slots, 40 mm apart in a column, columns
-20 mm apart and staggered by 20 mm; 5 mm board: **to be measured on the board**). The sign cannot choose
-where its anchors go: the board does. So:
+Built on 26 November 2026. The anchor holes are no longer one every `ANCHOR_SPACING` along each segment:
+they are a few **seats for threaded inserts**, all on one staggered grid, `ANCHOR_GRID` (20 mm half pitch).
 
-1. lay the grid over the back of the sign and try every shift of it within one cell (and the sign level);
-2. for each shift, keep the grid points where a hook fits: the insert seat under the channel floor, clear
-   of connector openings, crossings and print-bed cuts, with the fixing screw `screwZ` below the slot;
-3. score the shift: at least three points, far apart, not in a line, around the centre of mass; every
-   printed part of a split sign needs two;
-4. the housing gets insert seats **only at those points**, instead of an anchor every 70 mm, and the
-   download adds the hooks and a sheet that says which slots to use.
-
-The same choice, without the grid, serves the wall keyholes and the magnets: three or four seats per part.
+- **The grid** is that of the slots of an IKEA SKÅDIS pegboard, from the drawing of the board: slots
+  5 × 15 mm (R2.5), 40 mm apart in a row and in a column, every other column shifted by 20 mm, first slot
+  20 mm from the edges. That is points at (20·i, 20·j) with i + j even.
+- **Choice of the points** (`src/geometry/mountGrid.ts`, `pickMountPoints`). The board decides where its
+  slots are, so the sign tries every shift of the grid at 1 mm steps (40 × 20 of them) on a 1 mm mask of
+  where a seat may go: within `halfW + WALL − seat radius − 1 mm` of a centreline (under the channel or
+  under a wall), at least the seat radius + 1.5 mm from a connector opening, never on a dot. Each printed
+  part (a body of the outline) wants `mountTarget` points: two, plus one every 90 mm of its longest side,
+  up to six; among those the grid offers it takes the ones farthest apart. A shift scores first by parts
+  with two points, then by points, then by how far apart and how close to the centreline they are.
+- **Parts the grid misses.** A small part can get fewer than two points: it then gets seats on its own
+  centreline, off the grid (`mountGrid.offGrid`), good for the wall, the magnets and the backdrop but not
+  for the pegboard. A generator warning names the part.
+- **Seat.** Ø `ANCHOR_HOLE_D` 3.2, `ANCHOR_HOLE_DEPTH` 4.4, blind from the back, in a `FLOOR` of 5 mm: an
+  M2.5 × 4 insert with 0.6 mm left under the strip (print test of 21 November 2026). The housing is
+  18.2 mm tall with a 10 mm strip.
+- **Backdrop.** Its fixing holes are at the same points, Ø `PLATE_FIX_HOLE_D` 2.9 for the M2.5 screw.
+- **Download.** Next to housing and diffuser, `…-mounts.zip` (inside `mounts/` in the archive of a split
+  sign): `mount-wall.stl`, `mount-skadis.stl`, `mount-magnet.stl` (one each, to print as many times as
+  there are seats; `src/geometry/mounts.ts`), `mounting-sheet-skadis.svg` (`src/export/mountMap.ts`: the
+  sign from the front over the slots, 1:1, the slots that take a hook filled and numbered) and
+  `README.txt` (`src/export/mountNotes.ts`). The screw of a hook is `skadisScrewDrop` (18.6 mm) below the
+  centre of its slot.
+- **Customer choice.** `customer.mount`: `wall` (default), `skadis`, `magnet` (`MOUNT_CHOICES`), three
+  buttons under the backdrop in the Backdrop tool. It is for the quote only: the printed sign and the
+  download are the same, and a backdrop can be chosen together with it. The summary shows it with the
+  number of points.
+- `ANCHOR_GRID` 0 brings back a hole every `ANCHOR_SPACING`.
+- **Open.** A hook is taller than a stroke is wide: seen from the front it shows above the stroke it
+  holds. Number of magnets from the weight of the sign. Seats per piece when the sign is split for the
+  print bed. The heads are not in the price. The WordPress plugin does not show the mounting choice yet.

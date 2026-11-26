@@ -17,4 +17,8 @@ export const HINGED: Partial<Params> = {
   PATH_HOLE_D: 4,
   DIFFUSER_LEDGE: 0,
   DIFFUSER_SKIRT_T: 0,
+  // An anchor hole every ANCHOR_SPACING along each segment, in a 4 mm floor.
+  ANCHOR_GRID: 0,
+  ANCHOR_HOLE_DEPTH: 3,
+  FLOOR: 4,
 };

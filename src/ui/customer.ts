@@ -7,6 +7,8 @@ import { quoteSign, type SignQuote } from '../order/quote';
 import type { StoredQuote } from '../api/designStore';
 import { DEFAULT_COLOR, decodeShare, encodeShare } from '../order/share';
 import type { RasterImageSource, SvgImageSource } from '../order/schema';
+import { mountMapSvg } from '../export/mountMap';
+import { mountNotes } from '../export/mountNotes';
 import { meshToStl, turnedOver } from '../export/stl';
 import type { EditSegment } from '../editor/paths';
 import { scalePaths } from '../editor/paths';
@@ -14,7 +16,9 @@ import type { PathEditor } from '../editor/editor';
 import { FONTS, NO_LETTERS } from '../fonts/registry';
 import {
   DEFAULT_CUSTOMER,
+  MOUNT_CHOICES,
   type LightEffect,
+  type MountChoice,
   type OrderCrossing,
   type OrderPath,
   type OrderSource,
@@ -28,7 +32,7 @@ import { startTour, tourSeen, type TourStep } from './tour';
 import { S, customerMessage, customerMessages } from './strings';
 import type { BomBox, BomSupply } from '../export/bom';
 import { BOXES } from '../parts/boxes';
-import { partFileName, plateSvgFileName, signSlug, stlFileName, zipFileName } from './signSlug';
+import { mountsFileName, partFileName, plateSvgFileName, signSlug, stlFileName, zipFileName } from './signSlug';
 import { zipStore, type ZipEntry } from '../export/zip';
 import { plateToSvg } from '../export/plate';
 import {
@@ -50,6 +54,7 @@ import { mountSignScene, type PreviewEffect, type PreviewMode, type SignMarker }
 import { nextScaleReference, parseScaleReference, type ScaleReference } from '../viewer/scaleArt';
 import { nextWallStyle, parseWallStyle, type WallStyle } from '../viewer/wallStyles';
 import { createGenerator } from '../worker/api';
+import type { GenerateResult } from '../worker/generate';
 
 const WALL_MIN_MM = 1.6;
 const WALL_MAX_MM = 5;
@@ -309,6 +314,11 @@ app.innerHTML = `
             </span>
           </label>
           <p id="plate-size" class="tech-note" hidden></p>
+          <h3 class="pane-title">${S.mount.title}</h3>
+          <div class="choice mount-choice" role="radiogroup" aria-label="${S.mount.aria}">
+            ${MOUNT_CHOICES.map((id) => `<label><input type="radio" name="mount" value="${id}"${id === DEFAULT_CUSTOMER.mount ? ' checked' : ''}><span>${S.mount.names[id]}</span></label>`).join('')}
+          </div>
+          <p id="mount-note" class="tech-note" hidden></p>
         </div>
         <div class="pane" data-pane="tech" hidden>
           <p class="tech-note">${S.tech.note}</p>
@@ -399,6 +409,7 @@ if (orientation && typeof orientation.lock === 'function' && typeof document.doc
   });
 }
 const plugInput = document.querySelector<HTMLSelectElement>('select[name="plug"]')!;
+const mountNote = document.querySelector<HTMLElement>('#mount-note')!;
 const plugPill = document.querySelector<HTMLElement>('.plug-pill')!;
 const plugIcon = document.querySelector<HTMLElement>('.plug-icon')!;
 
@@ -450,6 +461,8 @@ let lastSize: { w: number; h: number } | null = null;
 let lastParts = 1;
 /** Joints that fall on a lit channel: there the strip must be interrupted and resoldered. */
 let lastJoins = 0;
+/** Insert seats on the back of the last sign. */
+let lastMountPoints = 0;
 /** Strip pieces, jumpers and assembly minutes of the last sign. */
 let lastAssembly = { pieces: 0, minutes: 0, jumpers: 0 };
 /** Line-by-line price of the last generated sign; null until there is one, or without LEDs. */
@@ -541,6 +554,12 @@ function traceMode(): TraceMode {
   return traceInput.value === 'outline' ? 'outline' : 'centerline';
 }
 
+/** How the customer hangs the sign: for the quote. */
+function mountOf(): MountChoice {
+  const value = document.querySelector<HTMLInputElement>('input[name="mount"]:checked')?.value;
+  return MOUNT_CHOICES.find((id) => id === value) ?? DEFAULT_CUSTOMER.mount;
+}
+
 function diffuserOn(): boolean {
   return document.querySelector<HTMLInputElement>('input[name="diffuser"][value="on"]')!.checked;
 }
@@ -567,7 +586,7 @@ function customerOrder(source: OrderSource): SignOrderV4 {
     params: orderParams(),
     paths: edited?.paths ?? null,
     crossings: edited?.crossings ?? [],
-    customer: { ...DEFAULT_CUSTOMER, effect: effectOf(), diffuser: diffuserOn(), plug: plugOf(plugInput.value).value },
+    customer: { ...DEFAULT_CUSTOMER, effect: effectOf(), diffuser: diffuserOn(), mount: mountOf(), plug: plugOf(plugInput.value).value },
     plate: plateChoice(),
   };
 }
@@ -734,6 +753,7 @@ function detailRows(): [string, string][] {
   if (overrides.LED_PER_M) rows.push([t.density, `${overrides.LED_PER_M} LED/m`]);
   const controller = controllerOf(overrides.CONTROLLER_ID);
   rows.push([t.controller, `${controller.name} (${controller.model})`]);
+  rows.push([t.mount, S.mount.value(S.mount.names[mountOf()], lastMountPoints)]);
   rows.push([t.plug, t.plugValue(plugOf(plugInput.value).label)]);
   if (lastPower) {
     const model = lastPower.supply;
@@ -1261,9 +1281,34 @@ interface ReadyStl {
   plate: { stl: ArrayBuffer; svg: string } | null;
   /** Pieces for the print bed (SPEC §14). null: a single piece. */
   parts: { housing: ArrayBuffer[]; diffuser: ArrayBuffer[] } | null;
+  /** Mount heads, mounting sheet and notes (SPEC §18.1). */
+  mounts: ZipEntry[];
 }
 
 let readyStl: ReadyStl | null = null;
+
+/** What goes in the mounts archive: one head per kind, the sheet for the pegboard, a few lines of notes. */
+function mountFiles(result: Pick<GenerateResult, 'mounts' | 'holes' | 'outline'>): ZipEntry[] {
+  const points = result.holes.anchors;
+  if (points.length === 0 || !result.mounts.grid) return [];
+  const files: ZipEntry[] = result.mounts.heads.map((head) => ({
+    name: `mount-${head.kind}.stl`,
+    data: meshToStl(head.mesh, `mount ${head.kind}`),
+  }));
+  files.push({
+    name: 'mounting-sheet-skadis.svg',
+    data: mountMapSvg({
+      outline: result.outline,
+      points,
+      offGrid: result.mounts.grid.offGrid,
+      origin: result.mounts.grid.origin,
+      grid: result.mounts.grid.grid,
+      screwDrop: result.mounts.screwDrop,
+    }),
+  });
+  files.push({ name: 'README.txt', data: mountNotes(points.length, result.mounts.screwDrop) });
+  return files;
+}
 
 function clearStl(): void {
   readyStl = null;
@@ -1367,6 +1412,7 @@ downloadButton?.addEventListener('click', () => {
       files.push({ name: stlFileName(ready.label, ready.heightMm, 'backdrop'), data: ready.plate.stl });
       files.push({ name: plateSvgFileName(ready.label, ready.heightMm), data: ready.plate.svg });
     }
+    for (const file of ready.mounts) files.push({ name: `mounts/${file.name}`, data: file.data });
     const zip = zipStore(files);
     saveStl(zipFileName(ready.label, ready.heightMm), zip.buffer as ArrayBuffer, 'application/zip');
     return;
@@ -1376,6 +1422,10 @@ downloadButton?.addEventListener('click', () => {
   if (ready.plate) {
     saveStl(stlFileName(ready.label, ready.heightMm, 'backdrop'), ready.plate.stl);
     saveStl(plateSvgFileName(ready.label, ready.heightMm), ready.plate.svg, 'image/svg+xml');
+  }
+  // The heads and the sheet travel together, in one archive: fewer files for the browser to ask about.
+  if (ready.mounts.length > 0) {
+    saveStl(mountsFileName(ready.label, ready.heightMm), zipStore(ready.mounts).buffer as ArrayBuffer, 'application/zip');
   }
 });
 
@@ -1455,6 +1505,7 @@ async function showSign(): Promise<void> {
         label,
         heightMm,
         diffuserOn: withDiffuser,
+        mounts: mountFiles(result),
         plate:
           result.plate && result.plateMesh
             ? { stl: meshToStl(result.plateMesh, 'backdrop'), svg: plateToSvg(result.plate) }
@@ -1509,6 +1560,9 @@ async function showSign(): Promise<void> {
       plateSize.hidden = true;
     }
     scene.setColor(color.value);
+    lastMountPoints = result.holes.anchors.length;
+    mountNote.hidden = lastMountPoints === 0;
+    mountNote.textContent = S.mount.note(lastMountPoints);
     lastParts = result.split ? result.split.housing.length : 1;
     lastJoins = result.split ? result.split.onChannel : 0;
     lastAssembly = { pieces: result.bom.assembly.stripPieces, minutes: result.bom.assembly.assemblyMin, jumpers: result.bom.assembly.jumpers };
@@ -2076,6 +2130,7 @@ function applyOrder(order: SignOrderV4): void {
   checkRadio('diffuser', order.customer.diffuser ? 'on' : 'off');
   previewDiffuser = order.customer.diffuser;
   scene.setMode(previewDiffuser ? (litOn() ? 'accesa' : 'spenta') : 'senza diffusore');
+  checkRadio('mount', order.customer.mount);
   setSelect(plugInput, order.customer.plug, PLUGS[0]!.value);
   syncPlug();
 
@@ -2106,12 +2161,15 @@ function refreshDesign(): void {
     rememberDesign({
       ...lastOrder,
       color: color.value,
-      customer: { ...lastOrder.customer, effect: effectOf(), plug: plugOf(plugInput.value).value },
+      customer: { ...lastOrder.customer, effect: effectOf(), mount: mountOf(), plug: plugOf(plugInput.value).value },
     });
   }, 400);
 }
 color.addEventListener('input', refreshDesign);
 plugInput.addEventListener('change', refreshDesign);
+for (const input of document.querySelectorAll<HTMLInputElement>('input[name="mount"]')) {
+  input.addEventListener('change', refreshDesign);
+}
 for (const input of document.querySelectorAll<HTMLInputElement>('input[name="effect"]')) {
   input.addEventListener('change', refreshDesign);
 }

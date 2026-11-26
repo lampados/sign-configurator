@@ -20,7 +20,7 @@ const readPublic: FontBytesReader = async (file) => {
 
 // The openings the housing can still make without a connector size: round holes at the ends and along the
 // path, or the old slots. The tests below that are about them switch the connector opening off.
-const NO_CONNECTOR = { CONNECTOR_L: 0, CONNECTOR_W: 0, WIRE_HOLE_D: 8, PATH_HOLE_D: 4, DIFFUSER_LEDGE: 0, DIFFUSER_SKIRT_T: 0 };
+const NO_CONNECTOR = { CONNECTOR_L: 0, CONNECTOR_W: 0, WIRE_HOLE_D: 8, PATH_HOLE_D: 4, DIFFUSER_LEDGE: 0, DIFFUSER_SKIRT_T: 0, ANCHOR_GRID: 0, ANCHOR_HOLE_DEPTH: 3, FLOOR: 4 };
 // A strip that takes at most 40° per hinge: a 90° cusp splits it in two.
 const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm', HINGE_PITCH: 10, HINGE_MAX_DEG: 40, CHANNEL_W: 5.4, ...NO_CONNECTOR });
 const P = resolveParams({ STRIP_ID: 'ws2812b-60', ...NO_CONNECTOR });
@@ -370,8 +370,8 @@ describe('connector openings and skirt', () => {
       expect(await sliceArea(built.solid, floorZ, [0, 0])).toBeLessThan(1e-6);
       // The anchors keep away from the openings.
       for (const anchor of built.holes.anchors) {
-        expect(anchor.x).toBeGreaterThan(14.6 + 5);
-        expect(anchor.x).toBeLessThan(120 - 14.6 - 5);
+        expect(anchor.x).toBeGreaterThan(14.6 + 3);
+        expect(anchor.x).toBeLessThan(120 - 14.6 - 3);
       }
     } finally {
       built.solid.delete();

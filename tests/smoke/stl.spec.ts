@@ -44,7 +44,9 @@ test('index: Download STL of Ciao Torino, housing and diffuser', async ({ page }
     downloads.push(download);
   });
   await button.click();
-  await expect.poll(() => downloads.length).toBe(2);
+  // Housing, diffuser and the archive with the mount heads.
+  await expect.poll(() => downloads.length).toBe(3);
+  expect(downloads.map((d) => d.suggestedFilename())).toContain('ciao-torino-120mm-mounts.zip');
 
   const byName = new Map<string, Download>();
   for (const download of downloads) byName.set(download.suggestedFilename(), download);
@@ -74,13 +76,14 @@ test('index: with the backdrop the download adds the plate as STL and the laser 
     downloads.push(download);
   });
   await button.click();
-  await expect.poll(() => downloads.length).toBe(4);
+  await expect.poll(() => downloads.length).toBe(5);
   const names = downloads.map((d) => d.suggestedFilename()).sort();
   expect(names).toEqual([
     'ciao-120mm-backdrop.stl',
     'ciao-120mm-backdrop.svg',
     'ciao-120mm-diffuser.stl',
     'ciao-120mm-housing.stl',
+    'ciao-120mm-mounts.zip',
   ]);
   const svg = downloads.find((d) => d.suggestedFilename().endsWith('.svg'))!;
   const text = await readFile((await svg.path())!, 'utf8');

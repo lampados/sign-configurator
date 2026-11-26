@@ -28,6 +28,9 @@ const BENDABLE = resolveParams({
   PATH_HOLE_D: 4,
   DIFFUSER_LEDGE: 0,
   DIFFUSER_SKIRT_T: 0,
+  ANCHOR_GRID: 0,
+  ANCHOR_HOLE_DEPTH: 3,
+  FLOOR: 4,
 });
 
 const PROFILES: EdgeProfile[] = ['square', 'outer', 'inner', 'both'];

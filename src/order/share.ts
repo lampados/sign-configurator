@@ -28,6 +28,7 @@ import {
   type OrderPath,
   type OrderSource,
   type OrderV1,
+  MOUNT_CHOICES,
   type PlateChoice,
   type PlugType,
   type PlateMaterial,
@@ -82,6 +83,7 @@ const NUMERIC_PARAMS = [
   'ANCHOR_HOLE_D',
   'ANCHOR_HOLE_DEPTH',
   'ANCHOR_SPACING',
+  'ANCHOR_GRID',
   'ANCHOR_MIN_PER_SEGMENT',
   'ANCHOR_BOSS_D',
   'ANCHOR_BOSS_H',
@@ -378,7 +380,11 @@ function customerOf(value: unknown, warnings: string[]): CustomerChoices {
     if (typeof value.diffuser === 'boolean') customer.diffuser = value.diffuser;
     else warnings.push('Invalid diffuser: left on.');
   }
-  if (value.mount !== undefined && value.mount !== 'wall') warnings.push('Unknown mounting: wall used.');
+  if (value.mount !== undefined) {
+    const mount = oneOf(value.mount, MOUNT_CHOICES);
+    if (mount) customer.mount = mount;
+    else warnings.push('Unknown mounting: wall used.');
+  }
   if (value.plug !== undefined) {
     const plug = oneOf(value.plug, ['EU', 'UK', 'CH', 'US'] as const satisfies readonly PlugType[]);
     if (plug) customer.plug = plug;

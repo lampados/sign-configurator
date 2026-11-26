@@ -114,11 +114,18 @@ export type LightEffect = (typeof LIGHT_EFFECTS)[number];
 /** Plug of the power supply (universal 100–240 V): only the shape changes. */
 export type PlugType = 'EU' | 'UK' | 'CH' | 'US';
 
+/**
+ * How the customer hangs the sign, for the quote (SPEC §18.1): screws in the wall, an IKEA SKÅDIS
+ * pegboard, magnets. The printed sign is the same: the download carries all three heads.
+ */
+export const MOUNT_CHOICES = ['wall', 'skadis', 'magnet'] as const;
+export type MountChoice = (typeof MOUNT_CHOICES)[number];
+
 /** Choices that do not change the geometry (SPEC §6). */
 export interface CustomerChoices {
   effect: LightEffect;
   diffuser: boolean;
-  mount: 'wall';
+  mount: MountChoice;
   plug: PlugType;
   proof: boolean;
 }

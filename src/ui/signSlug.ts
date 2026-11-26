@@ -28,6 +28,11 @@ export function zipFileName(source: string, heightMm: number): string {
   return `${signSlug(source)}-${heightMm}mm.zip`;
 }
 
+/** Archive with the mount heads and the mounting sheet (SPEC §18.1). */
+export function mountsFileName(source: string, heightMm: number): string {
+  return `${signSlug(source)}-${heightMm}mm-mounts.zip`;
+}
+
 /** Laser cutting file of the backdrop (SPEC §13): same name as the STL, in SVG. */
 export function plateSvgFileName(source: string, heightMm: number): string {
   return `${signSlug(source)}-${heightMm}mm-backdrop.svg`;

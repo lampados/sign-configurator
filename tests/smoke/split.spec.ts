@@ -55,6 +55,8 @@ test('print bed: "Ciao Torino" is split into pieces, one ZIP holds them all', as
   const expected: string[] = [];
   for (let i = 1; i <= parts; i++) expected.push(`ciao-torino-120mm-housing-${i}of${parts}.stl`);
   for (let i = 1; i <= parts; i++) expected.push(`ciao-torino-120mm-diffuser-${i}of${parts}.stl`);
+  // The mount heads, the sheet for the pegboard and the notes travel in the same archive.
+  for (const file of ['mount-wall.stl', 'mount-skadis.stl', 'mount-magnet.stl', 'mounting-sheet-skadis.svg', 'README.txt']) expected.push(`mounts/${file}`);
   expect(names).toEqual(expected);
 
   expectClean(track.problems);

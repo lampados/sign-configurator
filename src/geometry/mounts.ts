@@ -60,6 +60,15 @@ export const MOUNT_DEFAULTS: MountParams = {
   MAGNET_LIP: 0.6,
 };
 
+/**
+ * SKÅDIS hook: how far below the centre of its slot the fixing screw is, mm. The neck of the hook rests
+ * on the bottom of the slot; the screw is under the hook, where the screwdriver clears the tab.
+ */
+export function skadisScrewDrop(overrides: Partial<MountParams> = {}): number {
+  const p: MountParams = { ...MOUNT_DEFAULTS, ...overrides };
+  return p.SKADIS_SLOT_H / 2 + HOOK_DROP + p.FIX_HEAD_D / 2 + SCREW_BELOW_HOOK;
+}
+
 const SEGMENTS = 48;
 /** Lip of the keyhole that holds the head of the wall screw, mm. */
 const KEYHOLE_LIP = 2;
@@ -68,6 +77,8 @@ const KEYHOLE_TRAVEL = 9;
 const SIDE_WALL = 2.5;
 /** How far the SKÅDIS hook drops behind the board, mm. */
 const HOOK_DROP = 6;
+/** Plastic between the bottom of the hook and the pocket of the fixing screw, mm. */
+const SCREW_BELOW_HOOK = 2.5;
 const HOOK_TAB_T = 3;
 const HOOK_AIR = 0.3;
 
@@ -196,7 +207,7 @@ function skadisHead(wasm: ManifoldToplevel, keep: Keep, p: MountParams, warnings
   const neckL = p.SKADIS_BOARD_T + HOOK_AIR;
   const baseW = Math.max(p.FIX_HEAD_D + 2 * SIDE_WALL, hookW + 4);
   // The fixing screw sits below the hook, where the screwdriver clears the tab.
-  const screwZ = hookH + p.FIX_HEAD_D / 2 + 2.5;
+  const screwZ = hookH + p.FIX_HEAD_D / 2 + SCREW_BELOW_HOOK;
   const baseH = screwZ + p.FIX_HEAD_D / 2 + SIDE_WALL;
   const solid = keep(
     Manifold.union([
