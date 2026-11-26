@@ -5,7 +5,7 @@ import { statsLine } from '../api/statsStore';
 import { MARGIN, PRICING_VERSION } from '../pricing';
 import { quoteSign, type SignQuote } from '../order/quote';
 import type { StoredQuote } from '../api/designStore';
-import { decodeShare, encodeShare } from '../order/share';
+import { DEFAULT_COLOR, decodeShare, encodeShare } from '../order/share';
 import type { RasterImageSource, SvgImageSource } from '../order/schema';
 import { meshToStl } from '../export/stl';
 import type { EditSegment } from '../editor/paths';
@@ -47,6 +47,8 @@ import { PLUGS, plugOf } from './plugs';
 import { stripSvg } from './stripSvg';
 import { DEFAULT_LED_DENSITY, LED_DENSITIES, EDGE_PROFILES, SLOT_ONLY_FIELDS, slotFieldsShown, TECH_FIELDS, TECH_FOCUS, TECH_GROUPS, ledDensityOptions, voltageOptions, controllerOptions, boxOptions, stripOptions, techFieldInvalid, techParams, type TechFocus, type TechNumericKey } from './techParams';
 import { mountSignScene, type PreviewEffect, type PreviewMode, type SignMarker } from '../viewer/scene';
+import { nextScaleReference, parseScaleReference, type ScaleReference } from '../viewer/scaleArt';
+import { nextWallStyle, parseWallStyle, type WallStyle } from '../viewer/wallStyles';
 import { createGenerator } from '../worker/api';
 
 const WALL_MIN_MM = 1.6;
@@ -62,6 +64,10 @@ function icon(path: string): string {
 }
 
 /** Phone with an arrow: rotates the screen between portrait and landscape. */
+/** Courses of bricks: changes the wall behind the sign. */
+const WALL_ICON = icon('M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19');
+/** Ruler: hangs an everyday object next to the sign, at its real size. */
+const SCALE_ICON = icon('M3 15.5 15.5 3 21 8.5 8.5 21zM7.2 13.8l1.6 1.6M10.2 10.8l1.6 1.6M13.2 7.8l1.6 1.6');
 const ROTATE_ICON = icon('M9 3h6a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M4 13a8 8 0 0 0 8 8M12 21l-2.5-2.5M12 21l-2.5 2');
 
 const ICONS: Record<string, string> = {
@@ -96,14 +102,14 @@ const EFFECTS: readonly (readonly [PreviewEffect, LightEffect, string])[] = [
 ];
 
 const swatches = SWATCHES.map((hex) => `
-  <button type="button" class="swatch" data-color="${hex}" aria-label="${hex}" aria-pressed="${hex === '#ff2fd6' ? 'true' : 'false'}"></button>`).join('');
+  <button type="button" class="swatch" data-color="${hex}" aria-label="${hex}" aria-pressed="${hex === DEFAULT_COLOR ? 'true' : 'false'}"></button>`).join('');
 const tools = [
   ['text', S.tools.text],
   ['font', S.tools.font],
   ['size', S.tools.size],
   ['color', S.tools.color],
-  ['image', S.tools.image],
   ['plate', S.tools.plate],
+  ['image', S.tools.image],
   ['tech', S.tools.tech],
   ['more', S.tools.more],
 ] as const;
@@ -208,6 +214,8 @@ app.innerHTML = `
             <label><input type="radio" name="diffuser" value="on" checked><span>${S.diffuser.on}</span></label>
             <label><input type="radio" name="diffuser" value="off"><span>${S.diffuser.off}</span></label>
           </div>
+          <button type="button" class="stage-chip" id="wall-cycle" data-wall="plain">${WALL_ICON}<span>${S.wall.label}</span></button>
+          <button type="button" class="stage-chip" id="scale-cycle" data-scale="none" aria-pressed="false">${SCALE_ICON}<span>${S.scale.label}</span></button>
         </div>
         <div class="stage-power">
           <label class="plug-pill" title="${S.plug.title(PLUGS[0]!.label)}">
@@ -245,8 +253,14 @@ app.innerHTML = `
           <p id="size-overall" class="tech-note" hidden></p>
         </div>
         <div class="pane" data-pane="color" hidden>
-          <div class="swatches">${swatches}</div>
-          <label class="color-free">${S.color.free} <input type="color" name="color" value="#ff2fd6"></label>
+          <div class="color-now">
+            <button type="button" class="swatch" id="color-current" aria-expanded="false" aria-controls="color-choices"></button>
+            <span>${S.color.change}</span>
+          </div>
+          <div class="swatches" id="color-choices" hidden>
+            ${swatches}
+            <label class="swatch color-free" title="${S.color.free}"><input type="color" name="color" value="${DEFAULT_COLOR}" aria-label="${S.color.free}"></label>
+          </div>
           <div class="choice effects" role="radiogroup" aria-label="${S.color.effectAria}">
             ${EFFECTS.map(([value, , label], i) => `<label><input type="radio" name="effect" value="${value}"${i === 0 ? ' checked' : ''}><span>${label}</span></label>`).join('')}
           </div>
@@ -280,14 +294,14 @@ app.innerHTML = `
           <div class="choice plate-shape plate-option" role="radiogroup" aria-label="${S.plate.shapeAria}">
             ${PLATE_SHAPES.map((shape) => `<label><input type="radio" name="plateShape" value="${shape.value}"${shape.value === DEFAULT_PLATE.shape ? ' checked' : ''}><span>${shape.label}</span></label>`).join('')}
           </div>
-          <label class="tech-field plate-option">
+          <label class="tech-field plate-option" data-focus="plateMargin">
             <span>${S.plate.margin}</span>
             <span class="tech-input">
               <input name="plateMarginMm" type="number" inputmode="decimal" min="${PLATE_MARGIN_MIN}" max="${PLATE_MARGIN_MAX}" step="1" value="${DEFAULT_PLATE.marginMm}">
               <span>mm</span>
             </span>
           </label>
-          <label class="tech-field plate-option plate-corner">
+          <label class="tech-field plate-option plate-corner" data-focus="plateCorner">
             <span>${S.plate.corner}</span>
             <span class="tech-input">
               <input name="plateCornerRMm" type="number" inputmode="decimal" min="${PLATE_CORNER_R_MIN}" max="${PLATE_CORNER_R_MAX}" step="1" value="${DEFAULT_PLATE.cornerRMm}">
@@ -422,6 +436,8 @@ const thresholdPreview = document.querySelector<HTMLCanvasElement>('#threshold-p
 const backToText = document.querySelector<HTMLButtonElement>('#back-to-text')!;
 const fontTool = document.querySelector<HTMLButtonElement>('[data-tool="font"]')!;
 const color = document.querySelector<HTMLInputElement>('input[name="color"]')!;
+const colorCurrent = document.querySelector<HTMLButtonElement>('#color-current')!;
+const colorChoices = document.querySelector<HTMLElement>('#color-choices')!;
 const desktop = window.matchMedia('(min-width: 900px)');
 const dims = document.querySelector<HTMLElement>('#dims')!;
 const dimW = document.querySelector<HTMLElement>('#dim-w')!;
@@ -472,8 +488,8 @@ function showSize(size: { w: number; h: number } | null): void {
   dims.hidden = !size;
   sizeOverall.hidden = !size;
   if (!size) return;
-  dimW.textContent = S.size.width(Math.round(size.w));
-  dimH.textContent = S.size.height(Math.round(size.h));
+  dimW.textContent = S.size.width(cmLabel(size.w));
+  dimH.textContent = S.size.height(cmLabel(size.h));
   sizeOverall.textContent =
     lastParts > 1 ? `${S.size.overall(overallLabel(size))} · ${S.size.parts(lastParts)}` : S.size.overall(overallLabel(size));
 }
@@ -642,20 +658,9 @@ function cmLabel(mm: number): string {
   return `${Number.isInteger(cm) ? String(cm) : cm.toFixed(1)} cm`;
 }
 
-function inkFor(hex: string): string {
-  const raw = hex.replace('#', '');
-  if (raw.length !== 6) return '#fffaf6';
-  const channel = (index: number): number => {
-    const value = Number.parseInt(raw.slice(index, index + 2), 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance = 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-  return luminance > 0.55 ? '#1c1916' : '#fffaf6';
-}
-
 function applyNeon(hex: string): void {
-  document.documentElement.style.setProperty('--neon', hex);
-  document.documentElement.style.setProperty('--on-neon', inkFor(hex));
+  colorCurrent.style.background = hex;
+  colorCurrent.setAttribute('aria-label', S.color.current(hex));
   for (const swatch of document.querySelectorAll<HTMLButtonElement>('.swatch')) {
     swatch.setAttribute('aria-pressed', swatch.dataset.color?.toLowerCase() === hex.toLowerCase() ? 'true' : 'false');
   }
@@ -1003,6 +1008,62 @@ scene.setEffect('fisso');
 
 let previewDiffuser = true;
 
+// Wall and scale reference: looks of the preview, remembered in this browser. They are not part of the
+// design: not in the order, not in the shared link, not in the product photo.
+const WALL_KEY = 'ciao-wall';
+const SCALE_KEY = 'ciao-scale';
+
+function recall(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function remember(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Without browser storage the choice lasts for this visit: that is fine.
+  }
+}
+
+const wallButton = document.querySelector<HTMLButtonElement>('#wall-cycle')!;
+const scaleButton = document.querySelector<HTMLButtonElement>('#scale-cycle')!;
+let wallStyle: WallStyle = parseWallStyle(recall(WALL_KEY));
+let scaleReference: ScaleReference = parseScaleReference(recall(SCALE_KEY));
+
+function showWall(animate: boolean): void {
+  scene.setWall(wallStyle, animate);
+  wallButton.dataset.wall = wallStyle;
+  const label = S.wall.aria(S.wall.names[wallStyle]);
+  wallButton.title = label;
+  wallButton.setAttribute('aria-label', label);
+}
+
+function showScaleReference(): void {
+  scene.setReference(scaleReference);
+  scaleButton.dataset.scale = scaleReference;
+  scaleButton.setAttribute('aria-pressed', scaleReference === 'none' ? 'false' : 'true');
+  const label = S.scale.aria(S.scale.names[scaleReference]);
+  scaleButton.title = label;
+  scaleButton.setAttribute('aria-label', label);
+}
+
+showWall(false);
+showScaleReference();
+wallButton.addEventListener('click', () => {
+  wallStyle = nextWallStyle(wallStyle);
+  remember(WALL_KEY, wallStyle);
+  showWall(true);
+});
+scaleButton.addEventListener('click', () => {
+  scaleReference = nextScaleReference(scaleReference);
+  remember(SCALE_KEY, scaleReference);
+  showScaleReference();
+});
+
 // Pointing at a Tech parameter (mouse over it, or focus in its field: on a phone, a tap) highlights
 // in the preview what it refers to (SPEC §12.2). The mouse wins over the field being edited.
 let hoverFocus: TechFocus | null = null;
@@ -1098,8 +1159,17 @@ for (const swatch of document.querySelectorAll<HTMLButtonElement>('.swatch')) {
     if (!hex) return;
     color.value = hex;
     color.dispatchEvent(new Event('input', { bubbles: true }));
+    showColorChoices(false);
   });
 }
+// The colour takes one dot; the choices open when it is touched and close once one is picked.
+function showColorChoices(open: boolean): void {
+  colorChoices.hidden = !open;
+  colorCurrent.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+colorCurrent.addEventListener('click', () => showColorChoices(colorChoices.hasAttribute('hidden')));
+// The system picker sends `input` while dragging and `change` when it closes.
+color.addEventListener('change', () => showColorChoices(false));
 for (const input of document.querySelectorAll<HTMLInputElement>('input[name="effect"]')) {
   input.addEventListener('change', () => {
     if (input.checked) scene.setEffect((EFFECTS.find(([value]) => value === input.value) ?? EFFECTS[0]!)[0]);
@@ -1406,7 +1476,10 @@ async function showSign(): Promise<void> {
       diffuser: result.diffuserMesh,
       lights: result.lightPoints,
       ledGapMm: result.ledGapMm,
-      plate: result.plate && result.plateMesh ? { mesh: result.plateMesh, material: result.plate.choice.material } : null,
+      plate:
+        result.plate && result.plateMesh
+          ? { mesh: result.plateMesh, material: result.plate.choice.material, guides: result.plate.guides }
+          : null,
       cuts: result.split
         ? result.split.cutsX.map((x) => ({
             x,

@@ -1,11 +1,11 @@
 :root {
-  --neon: #ff2fd6;
+  --accent: #00929f;
   --ink: #1c1916;
   --muted: #6f675f;
   --paper: #f6f1ea;
   --card: #fffaf6;
   --line: rgba(28, 25, 22, 0.12);
-  --hit: rgba(255, 47, 214, 0.12);
+  --hit: rgba(0, 146, 159, 0.12);
   color: var(--ink);
   font-family: system-ui, sans-serif;
   background: var(--paper);
@@ -34,7 +34,7 @@ body { margin: 0; background: var(--paper); }
   flex: none;
   padding: 6px 12px;
   border-radius: 999px;
-  background: var(--neon);
+  background: var(--accent);
   color: #fff;
   font-size: 0.85rem;
   font-weight: 600;
@@ -100,7 +100,7 @@ td[data-label="Price"] { white-space: nowrap; }
 .amps { display: block; font-weight: 600; }
 .code { display: block; font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
 
-tr:target { background: var(--hit); box-shadow: inset 3px 0 0 var(--neon); }
+tr:target { background: var(--hit); box-shadow: inset 3px 0 0 var(--accent); }
 
 dl {
   display: grid;

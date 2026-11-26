@@ -5,6 +5,7 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   DoubleSide,
@@ -18,6 +19,7 @@ import {
   MOUSE,
   OrthographicCamera,
   PerspectiveCamera,
+  PlaneGeometry,
   Points,
   Scene,
   SRGBColorSpace,
@@ -48,6 +50,8 @@ import {
   GAUSSIAN_RADIUS_SIGMA,
   parseHexColor,
 } from './neonMaterial';
+import { SCALE_ART, scaleReferenceRect, type ScaleReference } from './scaleArt';
+import { WALL_DIM_LIT, wallIsLight, wallStyleIndex, type WallStyle } from './wallStyles';
 
 export type PreviewMode = 'spenta' | 'accesa' | 'senza diffusore';
 
@@ -57,7 +61,19 @@ export type PreviewMode = 'spenta' | 'accesa' | 'senza diffusore';
  * tints the inner walls of the channel, `floor` tints the floor and the walls of its holes, `endHoles` and
  * `pathHoles` ring the wire holes, `cuts` tints the print-bed cuts.
  */
-export type SignFocus = 'housing' | 'channelWidth' | 'channelDepth' | 'floor' | 'endHoles' | 'pathHoles' | 'cuts';
+export type SignFocus =
+  | 'housing'
+  | 'channelWidth'
+  | 'channelDepth'
+  | 'floor'
+  | 'endHoles'
+  | 'pathHoles'
+  | 'cuts'
+  | 'plateMargin'
+  | 'plateCorner';
+
+/** Focuses that only draw over the view as the customer has it: nothing is switched off or hidden. */
+const OVERLAY_FOCUS: readonly SignFocus[] = ['cuts', 'channelWidth', 'plateMargin', 'plateCorner'];
 
 /** A wire hole to ring when its Tech field is pointed at: centre, radius, and which kind. */
 export interface SignMarker {
@@ -68,6 +84,11 @@ export interface SignMarker {
   r: number;
 }
 
+interface PlateSegment {
+  a: readonly [number, number];
+  b: readonly [number, number];
+}
+
 export interface SignViewData {
   housing: StlMesh;
   diffuser: StlMesh;
@@ -75,7 +96,12 @@ export interface SignViewData {
   /** LED–diffuser distance, mm. Width of the gaussian. */
   ledGapMm: number;
   /** Backdrop behind the housing (SPEC §13), with its material. Absent: no backdrop. */
-  plate?: { mesh: StlMesh; material: PlateMaterial } | null;
+  plate?: {
+    mesh: StlMesh;
+    material: PlateMaterial;
+    /** Segments of margin and corner radius (`PlateGuides`), for `setFocus`. */
+    guides?: { margin: PlateSegment | null; corner: PlateSegment | null };
+  } | null;
   /** Cuts for the print bed (SPEC §14): vertical segments at constant x, over the sign. */
   cuts?: readonly { x: number; y0: number; y1: number; z: number }[];
   /** Wire holes in the channel floor, for `setFocus`. */
@@ -101,6 +127,13 @@ export interface SignScene {
   /** Highlights what a Tech field refers to; `null` goes back to the customer's view. Not in the snapshot. */
   setFocus(focus: SignFocus | null): void;
   /**
+   * Wall behind the sign. With `animate` the new wall slides in from the left like a curtain (not with
+   * prefers-reduced-motion). Only the preview: the snapshot keeps the plain wall.
+   */
+  setWall(style: WallStyle, animate?: boolean): void;
+  /** Everyday object at its real size under the sign, or `none`. Not in the snapshot. */
+  setReference(reference: ScaleReference): void;
+  /**
    * Photo of the sign in the standard view (from the front, lit, with the diffuser, 4:3), as a JPEG
    * data URL. It does not depend on how the customer rotated or switched off the preview, which stays as it was.
    * `null` without a sign or if the browser does not return the image.
@@ -120,6 +153,10 @@ const HOUSING = 0x141414;
 /** Colour of whatever a Tech field points at. */
 const FOCUS = 0x35c8ff;
 const RING_SEGMENTS = 28;
+/** Duration of the curtain that brings in a new wall, ms. */
+const WALL_WIPE_MS = 700;
+/** Brightness of the scale reference when the sign is lit and the room is dimmed. */
+const REFERENCE_DIM_LIT = 0.5;
 
 /** Flat rings around the holes, in the XY plane: they are drawn over the sign. */
 function ringsGeometry(markers: readonly SignMarker[]): BufferGeometry {
@@ -152,11 +189,17 @@ function ringsGeometry(markers: readonly SignMarker[]): BufferGeometry {
 }
 
 /** A flat double arrow from `a` to `b` in the XY plane; `grow` fattens it, for the outline under it. */
-function arrowGeometry(a: readonly [number, number], b: readonly [number, number], z: number, grow: number): BufferGeometry {
+function arrowGeometry(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  z: number,
+  grow: number,
+  headMax = 4,
+): BufferGeometry {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const ux = (b[0] - a[0]) / length;
   const uy = (b[1] - a[1]) / length;
-  const head = Math.min(length * 0.32, 4);
+  const head = Math.min(length * 0.32, headMax);
   const halfHead = head * 0.55 + grow;
   const halfShaft = Math.max(head * 0.16, 0.25) + grow;
   const at = (along: number, across: number): [number, number, number] => [
@@ -375,12 +418,15 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
   const arrowMaterial = new MeshBasicMaterial({ color: 0x15131a, side: DoubleSide, depthTest: false, transparent: true, toneMapped: false });
   const arrowEdgeMaterial = new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide, depthTest: false, transparent: true, toneMapped: false });
   let arrowMeshes: Mesh[] = [];
+  /** Arrows of the backdrop: margin and corner radius, each shown by its own field. */
+  let plateArrows: { focus: SignFocus; mesh: Mesh }[] = [];
   const dropArrow = (): void => {
-    for (const mesh of arrowMeshes) {
+    for (const mesh of [...arrowMeshes, ...plateArrows.map((arrow) => arrow.mesh)]) {
       scene.remove(mesh);
       mesh.geometry.dispose();
     }
     arrowMeshes = [];
+    plateArrows = [];
   };
   let lights: readonly LightPoint[] = [];
   let ledGap = 6;
@@ -391,17 +437,26 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
    * switched off, in daylight; the width arrow and the cuts are drawn over the view as it is.
    */
   const shownMode = (): PreviewMode =>
-    focus === null || focus === 'cuts' || focus === 'channelWidth' ? mode : 'spenta';
+    focus === null || OVERLAY_FOCUS.includes(focus) ? mode : 'spenta';
   let effect: PreviewEffect = 'fisso';
   let haloRadius = DEFAULT_HALO;
-  const baseColor = new Color('#ff2fd6');
+  let wallStyle: WallStyle = 'plain';
+  /** Start of the curtain in progress, on the clock of the animation loop. */
+  let wipeStart: number | null = null;
+  let reference: ScaleReference = 'none';
+  let referenceMesh: Mesh | null = null;
+  const referenceMaterial = new MeshBasicMaterial({ transparent: true, depthWrite: false });
+  const referenceTextures = new Map<ScaleReference, CanvasTexture>();
+  const baseColor = new Color('#ff9500');
   const scratch = new Color();
   let maxIndex = new Map<number, number>();
 
   const animated = (): boolean => effect !== 'fisso';
 
   // Declared before resize(): the observer calls resize at once, with the sign still absent.
+  // `signView` is the sign with its backdrop; `viewBox` adds the scale reference and is what the camera frames.
   let viewBox: Box3 | null = null;
+  let signView: Box3 | null = null;
 
   const fitDistance = (size: Vector3): number => {
     const tan = Math.tan((camera.fov * Math.PI) / 360);
@@ -447,17 +502,62 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
     controls.maxPolarAngle = Math.min(Math.PI - 0.05, polar + FRONT_LIMIT);
   };
 
-  const frame = (box: Box3): void => {
-    viewBox = box.clone();
-    aimCamera(box, true);
+  /** Rasterises the drawing of a reference: the SVG is in millimetres, the texture a few pixels per mm. */
+  const referenceTexture = (kind: Exclude<ScaleReference, 'none'>): CanvasTexture => {
+    const cached = referenceTextures.get(kind);
+    if (cached) return cached;
+    const art = SCALE_ART[kind];
+    const scale = mobile ? 3 : 5;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(art.widthMm * scale);
+    canvas.height = Math.round(art.heightMm * scale);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    referenceTextures.set(kind, texture);
+    const image = new Image();
+    image.onload = () => {
+      canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      texture.needsUpdate = true;
+    };
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(art.svg)}`;
+    return texture;
+  };
+
+  /** Hangs the reference under the sign, on the wall, and returns the room it takes. */
+  const placeReference = (sign: Box3, wallZ: number): Box3 | null => {
+    if (referenceMesh) {
+      scene.remove(referenceMesh);
+      referenceMesh.geometry.dispose();
+      referenceMesh = null;
+    }
+    if (reference === 'none') return null;
+    const art = SCALE_ART[reference];
+    const rect = scaleReferenceRect({ minX: sign.min.x, maxX: sign.max.x, minY: sign.min.y, maxY: sign.max.y }, art);
+    referenceMaterial.map = referenceTexture(reference);
+    referenceMaterial.needsUpdate = true;
+    referenceMesh = new Mesh(new PlaneGeometry(art.widthMm, art.heightMm), referenceMaterial);
+    referenceMesh.position.set((rect.minX + rect.maxX) / 2, (rect.minY + rect.maxY) / 2, wallZ + 0.8);
+    scene.add(referenceMesh);
+    return new Box3(new Vector3(rect.minX, rect.minY, wallZ), new Vector3(rect.maxX, rect.maxY, wallZ + 1));
+  };
+
+  /** Frames the sign and its scale reference, and lays the wall behind them. */
+  const frame = (resetAngle: boolean): void => {
+    if (!signView) return;
+    const wallZ = signView.min.z - 12;
+    const room = placeReference(signView, wallZ);
+    const box = room ? signView.clone().union(room) : signView.clone();
+    viewBox = box;
+    aimCamera(box, resetAngle);
 
     const center = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
     const span = Math.max(size.x, size.y, 40);
     wall.geometry.dispose();
     const plane = new BufferGeometry();
-    const z = box.min.z - 12;
-    const w = span * 4;
+    const z = wallZ;
+    // Wide enough to fill the view when the customer turns the sign or zooms out.
+    const w = span * 10;
     const positions = new Float32Array([
       center.x - w, center.y - w, z,
       center.x + w, center.y - w, z,
@@ -494,6 +594,7 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
     channelWallMaterial.color.setHex(focus === 'housing' || focus === 'channelDepth' ? FOCUS : HOUSING);
     floorMaterial.color.setHex(focus === 'housing' || focus === 'floor' ? FOCUS : HOUSING);
     for (const mesh of arrowMeshes) mesh.visible = focus === 'channelWidth';
+    for (const arrow of plateArrows) arrow.mesh.visible = focus === arrow.focus;
     cutMaterial.color.setHex(focus === 'cuts' ? FOCUS : 0xffffff);
     if (markerMeshes.end) markerMeshes.end.visible = focus === 'endHoles';
     if (markerMeshes.path) markerMeshes.path.visible = focus === 'pathHoles';
@@ -517,6 +618,10 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
     plateMaterials.black.emissiveIntensity = plateGlow * 0.85;
     plateMaterials.clear.emissiveIntensity = plateGlow * 0.5;
     bloom.enabled = on || open;
+    // Drawn walls and the reference follow the light in the room; the plain wall stays as it always was.
+    wallMaterial.uniforms.uDim!.value = on || open ? WALL_DIM_LIT : 1;
+    referenceMaterial.color.setScalar(on || open ? REFERENCE_DIM_LIT : 1);
+    host.dataset.tone = wallIsLight(wallStyle, on || open) ? 'light' : 'dark';
   };
 
   const layoutGlow = (box: Box3): void => {
@@ -634,12 +739,26 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
     paintColors(0);
   };
 
+  /** The curtain has crossed the view: the new wall is the wall. */
+  const endWipe = (): void => {
+    wipeStart = null;
+    wallMaterial.uniforms.uStyle!.value = wallStyleIndex(wallStyle);
+    wallMaterial.uniforms.uWipe!.value = 0;
+  };
+
   let disposed = false;
   renderer.setAnimationLoop((time) => {
     if (disposed) return;
     controls.update();
     const shown = shownMode();
     const glowing = shown !== 'spenta';
+    if (wipeStart !== null) {
+      const t = Math.min(1, Math.max(0, (time - wipeStart) / WALL_WIPE_MS));
+      if (t >= 1) endWipe();
+      else wallMaterial.uniforms.uWipe!.value = Math.max(1e-4, t * t * (3 - 2 * t));
+    }
+    // Without the composer nothing encodes the frame: the wall shader does it for its drawn walls.
+    wallMaterial.uniforms.uDirect!.value = glowing ? 0 : 1;
     if (glowing && animated() && !reducedMotion.matches) paintColors(time);
     if (shown === 'accesa') renderGlow();
     if (glowing) composer.render();
@@ -716,14 +835,33 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
         plateMesh.renderOrder = -1;
         scene.add(plateMesh);
       }
+      if (sign.plate?.guides && plateMesh) {
+        // The plate is much larger than the channel: the arrowheads grow with it, to stay readable.
+        const plateSize = new Box3().setFromObject(plateMesh).getSize(new Vector3());
+        const headMax = Math.max(6, Math.min(plateSize.x, plateSize.y) * 0.045);
+        const grow = headMax * 0.11;
+        for (const [target, segment] of [
+          ['plateMargin', sign.plate.guides.margin],
+          ['plateCorner', sign.plate.guides.corner],
+        ] as const) {
+          if (!segment) continue;
+          const edge = new Mesh(arrowGeometry(segment.a, segment.b, 0.4, grow, headMax), arrowEdgeMaterial);
+          const body = new Mesh(arrowGeometry(segment.a, segment.b, 0.4, 0, headMax), arrowMaterial);
+          edge.renderOrder = 11;
+          body.renderOrder = 12;
+          edge.visible = body.visible = false;
+          scene.add(edge, body);
+          plateArrows.push({ focus: target, mesh: edge }, { focus: target, mesh: body });
+        }
+      }
       setLights(sign.lights);
       const box = new Box3().setFromObject(housingMesh);
       if (box.isEmpty()) box.set(new Vector3(-10, -10, 0), new Vector3(10, 10, 12));
       layoutGlow(box);
       if (plateMesh) plateGlowUv(plateMesh.geometry);
       // The framing includes the backdrop; the glow is still computed on the sign.
-      const view = plateMesh ? box.clone().union(new Box3().setFromObject(plateMesh)) : box;
-      frame(view);
+      signView = plateMesh ? box.clone().union(new Box3().setFromObject(plateMesh)) : box;
+      frame(true);
       applyMode();
       paintColors(0);
       renderGlow();
@@ -755,15 +893,41 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
       applyMode();
       if (shownMode() === 'accesa') renderGlow();
     },
+    setWall(style: WallStyle, animate = false): void {
+      if (style === wallStyle) return;
+      // A curtain still running jumps to its end before the next one starts.
+      if (wipeStart !== null) endWipe();
+      wallStyle = style;
+      if (animate && !reducedMotion.matches) {
+        wallMaterial.uniforms.uStyleNext!.value = wallStyleIndex(style);
+        wallMaterial.uniforms.uWipe!.value = 1e-4;
+        wipeStart = performance.now();
+      } else {
+        endWipe();
+      }
+      applyMode();
+    },
+    setReference(next: ScaleReference): void {
+      if (next === reference) return;
+      reference = next;
+      frame(false);
+    },
     snapshot(): string | null {
-      if (!viewBox || !diffuserMesh) return null;
+      if (!signView || !diffuserMesh) return null;
       const savedMode = mode;
       const savedFocus = focus;
       const savedPosition = camera.position.clone();
       const savedTarget = controls.target.clone();
       const savedRatio = renderer.getPixelRatio();
       const savedCuts = cutLines?.visible ?? false;
+      const uniforms = wallMaterial.uniforms;
+      const savedWall = { style: uniforms.uStyle!.value as number, wipe: uniforms.uWipe!.value as number };
       try {
+        // The product photo is always the same: plain wall, no scale reference, framed on the sign.
+        uniforms.uStyle!.value = 0;
+        uniforms.uWipe!.value = 0;
+        uniforms.uDirect!.value = 0;
+        if (referenceMesh) referenceMesh.visible = false;
         mode = 'accesa';
         focus = null;
         applyMode();
@@ -775,8 +939,8 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
         bloom.setSize(SNAPSHOT_W, SNAPSHOT_H);
         camera.aspect = SNAPSHOT_W / SNAPSHOT_H;
         // From the front, with the same margin as the preview: the sign fills the frame.
-        const center = viewBox.getCenter(new Vector3());
-        const size = viewBox.getSize(new Vector3());
+        const center = signView.getCenter(new Vector3());
+        const size = signView.getSize(new Vector3());
         const tan = Math.tan((camera.fov * Math.PI) / 360);
         const distance = Math.max(size.y / 2 / tan, size.x / 2 / (tan * camera.aspect), 40) * FIT_MARGIN;
         camera.position.set(center.x, center.y, center.z + distance);
@@ -791,6 +955,9 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
       } catch {
         return null;
       } finally {
+        uniforms.uStyle!.value = savedWall.style;
+        uniforms.uWipe!.value = savedWall.wipe;
+        if (referenceMesh) referenceMesh.visible = true;
         if (cutLines) cutLines.visible = savedCuts;
         mode = savedMode;
         focus = savedFocus;
@@ -832,6 +999,9 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
       splatMaterial.dispose();
       glowMaterial.dispose();
       wallMaterial.dispose();
+      referenceMesh?.geometry.dispose();
+      referenceMaterial.dispose();
+      for (const texture of referenceTextures.values()) texture.dispose();
       emitterMaterial.dispose();
       glowTarget.dispose();
       composer.dispose();

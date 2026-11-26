@@ -9,6 +9,7 @@ import {
   type Texture,
   Vector2,
 } from 'three';
+import { BRICK_JOINT_MM, BRICK_PITCH_MM } from './wallStyles';
 
 /** Starting ACES exposure. Adjustable in admin; the customer stays here. */
 export const DEFAULT_EXPOSURE = 0.85;
@@ -138,7 +139,13 @@ export function createDiffuserGlowMaterial(map: Texture): ShaderMaterial {
   });
 }
 
-/** Wall: the colour of the wall plus the same gaussian, which fades at about 3 sigma. */
+/**
+ * Wall: the colour of the wall plus the same gaussian, which fades at about 3 sigma.
+ * `uStyle` picks the wall (`wallStyleIndex`): 0 is the flat `uWall`, the others are drawn here in
+ * millimetres. While `uWipe` runs from 0 to 1 the wall `uStyleNext` slides in from the left like a
+ * curtain. `uDim` is the light left in the room on the drawn walls; `uDirect` is 1 when the frame goes
+ * straight to the screen, without the output pass that would encode it.
+ */
 export function createWallGlowMaterial(map: Texture, wall: Color): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
@@ -147,12 +154,19 @@ export function createWallGlowMaterial(map: Texture, wall: Color): ShaderMateria
       uSpan: { value: new Vector2(1, 1) },
       uGain: { value: 0 },
       uWall: { value: wall.clone() },
+      uStyle: { value: 0 },
+      uStyleNext: { value: 0 },
+      uWipe: { value: 0 },
+      uDim: { value: 1 },
+      uDirect: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vPos;
+      varying vec4 vClip;
       void main() {
         vPos = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vClip = gl_Position;
       }
     `,
     fragmentShader: /* glsl */ `
@@ -161,14 +175,83 @@ export function createWallGlowMaterial(map: Texture, wall: Color): ShaderMateria
       uniform vec2 uSpan;
       uniform float uGain;
       uniform vec3 uWall;
+      uniform int uStyle;
+      uniform int uStyleNext;
+      uniform float uWipe;
+      uniform float uDim;
+      uniform float uDirect;
       varying vec3 vPos;
+      varying vec4 vClip;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.03 + 17.0;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // px: millimetres covered by a pixel. Detail finer than a pixel fades to its mean instead of flickering.
+      vec3 plaster(vec2 p, float px) {
+        float grain = mix(noise(p / 2.4), 0.5, smoothstep(1.0, 4.0, px));
+        return vec3(0.80, 0.77, 0.72) * (0.92 + 0.10 * fbm(p / 42.0) + 0.04 * grain);
+      }
+      vec3 darkWall(vec2 p, float px) {
+        float grain = mix(noise(p / 2.4), 0.5, smoothstep(1.0, 4.0, px));
+        return vec3(0.085, 0.088, 0.102) * (0.75 + 0.5 * fbm(p / 60.0) + 0.12 * grain);
+      }
+      vec3 brick(vec2 p, float px) {
+        vec2 pitch = vec2(${BRICK_PITCH_MM.x.toFixed(1)}, ${BRICK_PITCH_MM.y.toFixed(1)});
+        float row = floor(p.y / pitch.y);
+        vec2 q = vec2(p.x + mod(row, 2.0) * pitch.x * 0.5, p.y);
+        vec2 cell = floor(q / pitch);
+        vec2 f = q - cell * pitch;
+        vec2 d = min(f, pitch - f);
+        float inside = smoothstep(-px, px + 1.2, min(d.x, d.y) - ${(BRICK_JOINT_MM / 2).toFixed(1)});
+        float tone = hash(cell + 3.0);
+        vec3 clay = mix(vec3(0.36, 0.13, 0.085), vec3(0.50, 0.21, 0.13), tone);
+        clay *= 0.82 + 0.36 * mix(fbm(q / 8.0), 0.5, smoothstep(2.0, 8.0, px));
+        vec3 joint = vec3(0.46, 0.44, 0.40) * (0.9 + 0.2 * mix(noise(q / 3.0), 0.5, smoothstep(1.0, 4.0, px)));
+        // Far away the joints are thinner than a pixel: the wall goes to the mix of clay and mortar.
+        return mix(mix(joint, clay, inside), mix(joint, clay, 0.82), smoothstep(6.0, 24.0, px));
+      }
+
+      vec3 shade(int style, vec2 p, float px, vec3 glow) {
+        if (style == 0) return uWall + glow;
+        vec3 base = style == 1 ? plaster(p, px) : style == 2 ? brick(p, px) : darkWall(p, px);
+        // The wall gives back the halo in its own colour: joints and grain show through it.
+        vec3 lit = base * uDim + glow * (0.3 + 0.9 * base);
+        return mix(lit, pow(lit, vec3(1.0 / 2.2)), uDirect);
+      }
+
       void main() {
         vec2 uv = (vPos.xy - uOrigin) / uSpan;
         vec3 glow = vec3(0.0);
         if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0) {
           glow = texture2D(uGlow, uv).rgb * uGain;
         }
-        gl_FragColor = vec4(uWall + glow, 1.0);
+        float px = max(fwidth(vPos.x), fwidth(vPos.y));
+        vec3 color = shade(uStyle, vPos.xy, px, glow);
+        if (uWipe > 0.0) {
+          float x = vClip.x / vClip.w * 0.5 + 0.5;
+          float edge = uWipe * 1.06 - 0.03;
+          // The old wall darkens just ahead of the edge, like the shadow of a curtain.
+          color *= mix(0.55, 1.0, smoothstep(0.0, 0.05, x - edge));
+          if (x < edge) color = shade(uStyleNext, vPos.xy, px, glow);
+        }
+        gl_FragColor = vec4(color, 1.0);
       }
     `,
   });
@@ -210,6 +293,6 @@ export function parseHexColor(hex: string, target: Color): Color {
   try {
     return target.set(hex);
   } catch {
-    return target.set('#ff2fd6');
+    return target.set('#ff9500');
   }
 }

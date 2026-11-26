@@ -63,9 +63,27 @@ export interface PlateModel {
   widthMm: number;
   heightMm: number;
   areaMm2: number;
+  /** Where the preview draws the arrows that explain margin and corner radius. */
+  guides: PlateGuides;
   warnings: string[];
   /** Plate between Z = −thickness and Z = 0, behind the housing. Whoever receives it deletes it. */
   solid: Manifold;
+}
+
+/** A segment in front view, mm: an arrow goes from `a` to `b`. */
+export interface PlateGuide {
+  a: [number, number];
+  b: [number, number];
+}
+
+/**
+ * The two measurements the customer sets, as segments on the plate. `margin` runs from the highest
+ * point of the sign up to the edge. `corner` runs from the centre of the top left corner to its arc:
+ * only on the rectangle, and only when there is a radius to show.
+ */
+export interface PlateGuides {
+  margin: PlateGuide | null;
+  corner: PlateGuide | null;
 }
 
 /** Summary of the backdrop in the BOM (SPEC §13). */
@@ -178,15 +196,31 @@ function centroid(points: readonly (readonly [number, number])[]): [number, numb
   return [x / n, y / n];
 }
 
+/** Radius the corners of a rectangle really get: never more than half the short side. */
+export function effectiveCornerR(radius: number, width: number, height: number): number {
+  return Math.max(0, Math.min(radius, width / 2 - 0.01, height / 2 - 0.01));
+}
+
+/**
+ * Distance of a corner mounting hole from the two sides of the rectangle. With a small radius it is
+ * `PLATE_MOUNT_INSET` from both sides; when the corner is rounder than that, the hole moves inwards
+ * along the diagonal and stays `PLATE_MOUNT_INSET` from the arc, instead of ending up outside the plate.
+ */
+export function mountCornerOffset(cornerR: number): number {
+  const inset = PLATE_MOUNT_INSET + PLATE_MOUNT_HOLE_D / 2;
+  return cornerR <= inset ? inset : cornerR - (cornerR - inset) / Math.SQRT2;
+}
+
 /** Where the mounting holes go: four corners of the rectangle, the two centres of the ends of the pill. */
-function mountSpots(shape: PlateShape, min: Vec2, max: Vec2): Vec2[] {
+function mountSpots(shape: PlateShape, min: Vec2, max: Vec2, cornerR: number): Vec2[] {
   const inset = PLATE_MOUNT_INSET + PLATE_MOUNT_HOLE_D / 2;
   if (shape === 'rect') {
+    const corner = mountCornerOffset(cornerR);
     return [
-      [min[0] + inset, min[1] + inset],
-      [max[0] - inset, min[1] + inset],
-      [max[0] - inset, max[1] - inset],
-      [min[0] + inset, max[1] - inset],
+      [min[0] + corner, min[1] + corner],
+      [max[0] - corner, min[1] + corner],
+      [max[0] - corner, max[1] - corner],
+      [min[0] + corner, max[1] - corner],
     ];
   }
   if (shape === 'pill') {
@@ -217,6 +251,7 @@ function plateHoles(
   shape: PlateShape,
   min: Vec2,
   max: Vec2,
+  cornerR: number,
   warnings: string[],
 ): PlateHole[] {
   const holes: PlateHole[] = [];
@@ -245,7 +280,7 @@ function plateHoles(
   }
 
   let dropped = 0;
-  for (const [x, y] of mountSpots(shape, min, max)) {
+  for (const [x, y] of mountSpots(shape, min, max, cornerR)) {
     const hole: PlateHole = { kind: 'mount', x, y, d: PLATE_MOUNT_HOLE_D };
     const disk = circle(wasm, { ...hole, d: hole.d + 2 * PLATE_MOUNT_CLEARANCE }, 0);
     const hit = sign.intersect(disk);
@@ -284,13 +319,29 @@ export function buildPlate(
     const min: Vec2 = [box.min[0] - margin, box.min[1] - margin];
     const max: Vec2 = [box.max[0] + margin, box.max[1] + margin];
     const shortSide = Math.min(max[0] - min[0], max[1] - min[1]);
+    const rectR = effectiveCornerR(cornerRMm, max[0] - min[0], max[1] - min[1]);
     const shape =
       choice.shape === 'contour'
         ? contourSection(wasm, sign, margin, warnings)
         : roundedRect(wasm, min, max, choice.shape === 'pill' ? shortSide / 2 : cornerRMm);
     temps.push(shape);
     const shapeBox = shape.bounds();
-    const holes = plateHoles(wasm, housing, sign, choice.shape, shapeBox.min, shapeBox.max, warnings);
+    const holes = plateHoles(wasm, housing, sign, choice.shape, shapeBox.min, shapeBox.max, rectR, warnings);
+
+    // The highest point of the sign: from there to the edge, straight up, is the margin on every shape.
+    let top: readonly [number, number] | null = null;
+    for (const poly of polys) for (const p of poly) if (!top || p[1] > top[1]) top = p;
+    const guides: PlateGuides = {
+      margin: top ? { a: [top[0], top[1]], b: [top[0], top[1] + margin] } : null,
+      corner:
+        choice.shape === 'rect' && rectR >= 1
+          ? {
+              // 30° off the vertical, not on the diagonal: that is where the mounting hole is.
+              a: [min[0] + rectR, max[1] - rectR],
+              b: [min[0] + rectR - rectR * 0.5, max[1] - rectR + rectR * Math.sqrt(0.75)],
+            }
+          : null,
+    };
 
     const cutOutline = kerf > 0 ? shape.offset(kerf / 2, 'Round', 2, ROUND_SEGMENTS) : shape;
     if (cutOutline !== shape) temps.push(cutOutline);
@@ -312,6 +363,7 @@ export function buildPlate(
       widthMm: shapeBox.max[0] - shapeBox.min[0],
       heightMm: shapeBox.max[1] - shapeBox.min[1],
       areaMm2: shape.area(),
+      guides,
       warnings,
       solid,
     };

@@ -110,6 +110,18 @@ export const S = {
     order: { title: 'Get it', body: 'Send a request and we reply with the price within 24 hours, or download the STL files and print it yourself.' },
   },
   diffuser: { aria: 'Diffuser', on: 'Diffuser', off: 'No diffuser' },
+  /** Wall behind the sign in the preview: every tap goes to the next one. */
+  wall: {
+    label: 'Wall',
+    names: { plain: 'Grey', plaster: 'White plaster', brick: 'Brick', dark: 'Dark' },
+    aria: (name: string) => `Wall: ${name}. Tap to change`,
+  },
+  /** Everyday object at its real size under the sign: every tap goes to the next one, then off. */
+  scale: {
+    label: 'Scale',
+    names: { none: 'Off', banana: 'Banana, about 19 cm', hand: 'Hand, about 19 cm' },
+    aria: (name: string) => `Scale reference: ${name}. Tap to change`,
+  },
   frame: { label: 'Wall thickness' },
   request: 'Order',
   generating: 'Building…',
@@ -119,6 +131,9 @@ export const S = {
   textAria: 'Text',
   color: {
     free: 'Custom',
+    /** Next to the dot with the current colour: touching it opens the choices. */
+    change: 'Tap to change',
+    current: (hex: string) => `Color ${hex}. Tap to change`,
     effectAria: 'Effect',
     fixed: 'Solid',
     rainbow: 'Rainbow',
@@ -161,8 +176,8 @@ export const S = {
     letter: 'Letter height',
     overall: (size: string) => `Whole sign: ${size}`,
     parts: (parts: number) => `prints in ${parts} parts`,
-    width: (mm: number) => `width ${mm} mm`,
-    height: (mm: number) => `height ${mm} mm`,
+    width: (cm: string) => `width ${cm}`,
+    height: (cm: string) => `height ${cm}`,
   },
   more: {
     editPaths: 'Edit paths',

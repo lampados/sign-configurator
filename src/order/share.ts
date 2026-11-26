@@ -47,7 +47,8 @@ export const SHARE_HEIGHT_MIN_MM = 40;
 export const SHARE_HEIGHT_MAX_MM = 800;
 export const SHARE_WALL_MIN_MM = 1.6;
 export const SHARE_WALL_MAX_MM = 5;
-const DEFAULT_COLOR = '#ff2fd6';
+/** Colour of a new sign: a warm amber. Also what an invalid colour in a link falls back to. */
+export const DEFAULT_COLOR = '#ff9500';
 
 export interface ShareLink {
   /** `#o=…`, or null if the fragment exceeds 8 kB. */

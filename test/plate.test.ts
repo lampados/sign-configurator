@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
-import { GENERATOR_VERSION, PLATE_FIX_HOLE_D, PLATE_MARGIN_MAX, PLATE_T } from '../src/config';
+import { GENERATOR_VERSION, PLATE_FIX_HOLE_D, PLATE_MARGIN_MAX, PLATE_MOUNT_HOLE_D, PLATE_MOUNT_INSET, PLATE_T } from '../src/config';
 import { plateToSvg } from '../src/export/plate';
 import type { FontBytesReader } from '../src/fonts/loadFont';
-import { buildPlate, plateBom, PLATE_MATERIALS, type PlateChoice } from '../src/geometry/plate';
+import { buildPlate, effectiveCornerR, mountCornerOffset, plateBom, PLATE_MATERIALS, type PlateChoice } from '../src/geometry/plate';
 import type { HousingModel } from '../src/geometry/housing';
 import { getManifold } from '../src/geometry/manifold';
 import { decodeShare, encodeShare } from '../src/order/share';
@@ -86,6 +86,57 @@ describe('backdrop', () => {
       plate.solid.delete();
     }
     expect(PLATE_MATERIALS.black.label).toBe('Smoked black acrylic');
+  });
+
+  it('rectangular with the largest radius: the mounting holes move inwards and stay inside the plate', async () => {
+    const wasm = await getManifold();
+    const plate = buildPlate(wasm, twoBlocks(), choice({ marginMm: PLATE_MARGIN_MAX, cornerRMm: 50 }))!;
+    try {
+      const mounts = plate.holes.filter((h) => h.kind === 'mount');
+      expect(mounts).toHaveLength(4);
+      const xs = plate.outline.flatMap((poly) => poly.map((p) => p[0]));
+      const ys = plate.outline.flatMap((poly) => poly.map((p) => p[1]));
+      const min = [Math.min(...xs), Math.min(...ys)] as const;
+      const max = [Math.max(...xs), Math.max(...ys)] as const;
+      const r = effectiveCornerR(50, max[0] - min[0], max[1] - min[1]);
+      for (const hole of mounts) {
+        // Centre of the arc of the corner the hole belongs to: the hole edge stays PLATE_MOUNT_INSET from it.
+        const cx = hole.x < (min[0] + max[0]) / 2 ? min[0] + r : max[0] - r;
+        const cy = hole.y < (min[1] + max[1]) / 2 ? min[1] + r : max[1] - r;
+        const fromArc = r - Math.hypot(hole.x - cx, hole.y - cy) - hole.d / 2;
+        expect(fromArc).toBeCloseTo(PLATE_MOUNT_INSET, 3);
+      }
+      // The solid really has the four holes: removing them changed its volume.
+      const holesArea = plate.holes.reduce((sum, h) => sum + (Math.PI * h.d * h.d) / 4, 0);
+      expect(plate.solid.volume()).toBeCloseTo((plate.areaMm2 - holesArea) * plate.thicknessMm, -2);
+    } finally {
+      plate.solid.delete();
+    }
+  });
+
+  it('a small radius leaves the mounting holes where they were', () => {
+    const inset = PLATE_MOUNT_INSET + PLATE_MOUNT_HOLE_D / 2;
+    expect(mountCornerOffset(0)).toBe(inset);
+    expect(mountCornerOffset(8)).toBe(inset);
+    expect(mountCornerOffset(inset)).toBe(inset);
+    expect(mountCornerOffset(50)).toBeGreaterThan(inset);
+    expect(mountCornerOffset(50)).toBeLessThan(50);
+  });
+
+  it('guides: the margin arrow is as long as the margin, the corner arrow as long as the radius', async () => {
+    const wasm = await getManifold();
+    const rect = buildPlate(wasm, twoBlocks(), choice({ marginMm: 30, cornerRMm: 12 }))!;
+    const pill = buildPlate(wasm, twoBlocks(), choice({ shape: 'pill', marginMm: 30 }))!;
+    try {
+      const length = (g: { a: [number, number]; b: [number, number] }): number => Math.hypot(g.b[0] - g.a[0], g.b[1] - g.a[1]);
+      expect(length(rect.guides.margin!)).toBeCloseTo(30, 6);
+      expect(length(rect.guides.corner!)).toBeCloseTo(12, 2);
+      expect(length(pill.guides.margin!)).toBeCloseTo(30, 6);
+      expect(pill.guides.corner).toBeNull();
+    } finally {
+      rect.solid.delete();
+      pill.solid.delete();
+    }
   });
 
   it('pill: radius half the short side, area smaller than the rectangle, mounting on the ends', async () => {
