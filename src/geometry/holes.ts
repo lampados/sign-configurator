@@ -68,6 +68,25 @@ export function connectorSlotSection(
   return slot;
 }
 
+/**
+ * Connector opening of a dot: one, centred on the dot and lying along it. The short piece of strip of the
+ * dot enters and leaves through it.
+ */
+export function connectorSlotAt(
+  wasm: ManifoldToplevel,
+  channel: CrossSection,
+  center: Vec2,
+  along: Vec2,
+  p: { CHANNEL_W: number; CONNECTOR_L?: number; CONNECTOR_W?: number },
+  inner?: CrossSection,
+): CrossSection {
+  const size = connectorOpening(p);
+  if (!size) return new wasm.CrossSection([]);
+  // The end whose opening, reaching `connectorReach` past it, is centred on `center`.
+  const at = add(center, scale(along, size.length / 2 - connectorReach(p)));
+  return connectorSlotSection(wasm, channel, { at, outward: along }, p, inner);
+}
+
 /** The part of the channel floor a connector opening may take: `CONNECTOR_WALL_KEEP` in from the walls. */
 export function connectorKeepIn(channel: CrossSection): CrossSection {
   return channel.offset(-CONNECTOR_WALL_KEEP, 'Round', 2, WIRE_HOLE_SEGMENTS);

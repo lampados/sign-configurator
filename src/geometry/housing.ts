@@ -18,6 +18,7 @@ import {
   connectorCenter,
   connectorKeepIn,
   connectorOpening,
+  connectorSlotAt,
   wireHoleCenter,
   wireHoleD,
   wireHoleSection,
@@ -372,6 +373,8 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
   let anchors: AnchorHole[] = [];
   const pendingSlots: { segmentId: number; role: 'DIN' | 'DOUT'; end: SlotEnd }[] = [];
   const dotWires: { segmentId: number; x: number; y: number }[] = [];
+  /** With connectors a dot has one opening in its middle instead of the two small wire holes. */
+  const dotOpenings: { segmentId: number; center: Vec2; along: Vec2 }[] = [];
   let cableAt: Vec2 | null = null;
   let firstId = Infinity;
 
@@ -391,10 +394,13 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
       if (path.id < firstId) firstId = path.id;
       silhouette.push(line);
       const run = prepareRun(path, line, request.crossings, p.CROSSING_GAP, connectors);
-      if (!path.dot) skirtLines.push(line);
+      // The dot too has its piece of strip on the left wall and the skirt on the right one.
+      skirtLines.push(line);
       outlineParts.push(keep(offsetCenterline(wasm, line, halfW + p.WALL)));
       channelParts.push(keep(offsetCenterline(wasm, run.channelLine, halfW)));
-      if (path.dot && line.length >= 2) {
+      if (path.dot && line.length >= 2 && connectors) {
+        dotOpenings.push({ segmentId: path.id, center: pointAlong(line, lengthOf(line) / 2), along: unit(sub(line[line.length - 1]!, line[0]!)) });
+      } else if (path.dot && line.length >= 2) {
         const inset = p.DOT_WIRE_HOLE_D / 2 + 0.35;
         for (const at of [pointAlong(line, inset), pointAlong(line, Math.max(inset, lengthOf(line) - inset))]) {
           dotWires.push({ segmentId: path.id, x: at[0], y: at[1] });
@@ -447,6 +453,17 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     }
     const cornerPockets: HousingPocket[] = [];
     const pocketCuts: Manifold[] = [];
+    for (const dot of dotOpenings) {
+      const section = keep(connectorSlotAt(wasm, channel, dot.center, dot.along, p, keepIn));
+      if (section.area() <= 1e-8) continue;
+      for (const points of contoursOf(section)) {
+        if (points.length >= 3) slots.push({ segmentId: dot.segmentId, role: 'DIN', points, connector: true });
+      }
+      const extruded = section.extrude(p.FLOOR + 2);
+      const hole = extruded.translate([0, 0, -1]);
+      if (hole !== extruded) extruded.delete();
+      pocketCuts.push(keep(hole));
+    }
     for (const joint of joints) {
       const section = keep(pocketSection(wasm, channel, joint, p, keepIn));
       for (const points of contoursOf(section)) {

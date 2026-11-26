@@ -403,6 +403,35 @@ describe('connector openings and skirt', () => {
     }
   });
 
+  it('a dot has one connector opening in its middle instead of the two small wire holes', async () => {
+    const wasm = await getManifold();
+    const dot: HousingPath = { id: 2, points: [[0, 0], [7, 0]], closed: false, lengthMm: 7, hinges: [], dot: true };
+    const built = buildHousing(wasm, { paths: [dot], crossings: [], unlit: [], params: NOW });
+    try {
+      expect(built.solid.status()).toBe('NoError');
+      expect(built.solid.decompose()).toHaveLength(1);
+      expect(built.holes.dotWires).toEqual([]);
+      expect(built.holes.wireSlots).toHaveLength(1);
+      const opening = built.holes.wireSlots[0]!;
+      expect(opening.connector).toBe(true);
+      const xs = opening.points.map((q) => q[0]);
+      const ys = opening.points.map((q) => q[1]);
+      // Centred on the dot, as wide as the connector, as long as the floor of the dot allows: 1 mm is
+      // left at the foot of the walls all around.
+      expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo(3.5, 1);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(6.6, 1);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(12);
+      expect(Math.min(...xs)).toBeGreaterThanOrEqual(-NOW.CHANNEL_W / 2 + 1 - 1e-6);
+      expect(Math.max(...xs)).toBeLessThanOrEqual(7 + NOW.CHANNEL_W / 2 - 1 + 1e-6);
+      expect(await sliceArea(built.solid, NOW.FLOOR / 2, [3.5, 0])).toBeLessThan(1e-6);
+      // The dot has its skirt too.
+      expect(built.diffuser.boundingBox().min[2]).toBeCloseTo(NOW.FLOOR + 0.3, 3);
+    } finally {
+      built.solid.delete();
+      built.diffuser.delete();
+    }
+  });
+
   it('the diffuser rests on the step and its skirt goes down along the right wall only', async () => {
     const wasm = await getManifold();
     const built = buildHousing(wasm, { paths: [line(120, 1)], crossings: [], unlit: [], params: NOW });
