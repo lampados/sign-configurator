@@ -50,8 +50,10 @@ export interface PlateHole {
   kind: PlateHoleKind;
   x: number;
   y: number;
-  /** Nominal diameter: the one after cutting. */
+  /** Nominal diameter: the one after cutting. For a shaped opening, the circle that contains it. */
   d: number;
+  /** Outline of a connector opening, front view, mm: cut as drawn instead of the circle. */
+  points?: [number, number][];
 }
 
 export interface PlateModel {
@@ -182,6 +184,13 @@ function contourSection(wasm: ManifoldToplevel, sign: CrossSection, margin: numb
 }
 
 function circle(wasm: ManifoldToplevel, hole: PlateHole, kerf: number): CrossSection {
+  if (hole.points) {
+    const shape = new wasm.CrossSection([hole.points], 'NonZero');
+    if (!(kerf > 0)) return shape;
+    const cut = shape.offset(-kerf / 2, 'Round', 2, HOLE_SEGMENTS);
+    shape.delete();
+    return cut;
+  }
   return wasm.CrossSection.circle(Math.max(0.2, (hole.d - kerf) / 2), HOLE_SEGMENTS).translate([hole.x, hole.y]);
 }
 
@@ -267,11 +276,32 @@ function plateHoles(
       if (same) same.d = Math.max(same.d, d);
       else holes.push({ kind: 'wire', x, y, d });
     };
+    // Connector openings: the same shape as in the housing, so the connector goes through both.
+    // Two that overlap (a corner, a short piece, the seam of a loop) become one cut.
+    const shaped = [...housing.holes.wireSlots, ...housing.holes.cornerPockets].filter((o) => o.connector && o.points.length >= 3);
+    if (shaped.length > 0) {
+      const parts = shaped.map((o) => new wasm.CrossSection([o.points.map((pt): Vec2 => [pt[0], pt[1]])], 'NonZero'));
+      const merged = wasm.CrossSection.union(parts);
+      for (const part of parts) part.delete();
+      for (const poly of merged.toPolygons()) {
+        if (signedArea(poly) <= 0) continue;
+        const points = poly.map((pt): [number, number] => [pt[0], pt[1]]);
+        const [x, y] = centroid(points);
+        const reach = Math.max(...points.map((pt) => Math.hypot(pt[0] - x, pt[1] - y)));
+        // The cable leaves through the first opening: no hole of its own inside it.
+        const inside = holes.findIndex((hole) => hole.kind === 'cable' && Math.hypot(hole.x - x, hole.y - y) < reach);
+        if (inside >= 0) holes.splice(inside, 1);
+        holes.push({ kind: 'wire', x, y, d: 2 * reach, points });
+      }
+      merged.delete();
+    }
     for (const slot of housing.holes.wireSlots) {
+      if (slot.connector) continue;
       const [x, y] = centroid(slot.points);
       wire(x, y, slot.d ?? PLATE_WIRE_HOLE_D);
     }
     for (const pocket of housing.holes.cornerPockets) {
+      if (pocket.connector) continue;
       const [x, y] = pocket.d ? [pocket.x, pocket.y] : centroid(pocket.points);
       wire(x, y, pocket.d ?? PLATE_WIRE_HOLE_D);
     }
@@ -379,7 +409,7 @@ export function plateBom(plate: Omit<PlateModel, 'solid'>): PlateBom {
   const count = (kind: PlateHoleKind): number => plate.holes.filter((hole) => hole.kind === kind).length;
   const cut =
     plate.outline.reduce((sum, poly) => sum + perimeter(poly), 0) +
-    plate.holes.reduce((sum, hole) => sum + Math.PI * hole.d, 0);
+    plate.holes.reduce((sum, hole) => sum + (hole.points ? perimeter(hole.points) : Math.PI * hole.d), 0);
   return {
     shape: plate.choice.shape,
     material: plate.choice.material,

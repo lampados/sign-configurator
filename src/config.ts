@@ -256,19 +256,8 @@ export interface StripProfile {
   HINGE_MAX_DEG: number;
   CUT_PITCH: number;
   LED_PER_M: number;
-  /**
-   * The strip follows the curves of the sign by bending **sideways**, in its own plane. Only strips
-   * made for it can: those with notches on the edges (COB) and S-shaped serpentine ones. A
-   * normal strip on a flexible circuit cannot: the copper of the outer edge would have to stretch, and
-   * crumples instead. With `false` every curve must be cut and resoldered.
-   */
-  sideBend: boolean;
-  /**
-   * How far a joint between two cut units bends sideways **without cutting**, in degrees. Beyond that,
-   * the strip is cut there and reconnected. For a strip that follows curves (`sideBend`) it is not
-   * used: it is never cut in order to bend.
-   */
-  cutBendDeg: number;
+  /** A continuous band of phosphor over the chips instead of single LEDs: only changes the drawing. */
+  cob: boolean;
   /** `false`: catalogue measurements, still to be confirmed with the caliper. */
   measured: boolean;
   /** Price per metre, €, excluding VAT (5 m reel divided by 5). `null`: not yet surveyed. */
@@ -277,42 +266,48 @@ export interface StripProfile {
 }
 
 /**
- * Air between the strip and the channel walls: `CHANNEL_W = STRIP_W + CHANNEL_CLEARANCE`.
- * It holds for every profile, and the interface uses it to make the channel follow the strip.
+ * The strip stands on a wall of the channel, LEDs facing the opposite wall (Davide's choice of
+ * 26 November 2026, after the print tests of the 22nd): it bends the way it rolls on its reel, so it
+ * follows every curve of the sign without being cut. The light reaches the diffuser sideways, off the
+ * white skirt of the diffuser on the opposite wall.
+ *
+ * Width of the channel, mm: the same for every strip. It is the room a finger needs to press the
+ * strip on the wall, and the connector opening fits in its floor.
  */
-export const CHANNEL_CLEARANCE = 0.4;
-
+export const WALL_MOUNT_CHANNEL_W = 10;
+/** Air above the standing strip, below the diffuser, mm. */
+export const WALL_MOUNT_HEADROOM = 2;
+/** Default thickness of the diffuser plate, mm. */
+export const DIFFUSER_T_DEFAULT = 1.2;
 /**
- * Air between the face of the LEDs and the diffuser: `CHANNEL_DEPTH = STRIP_T + LED_AIR`. It is the sigma of the
- * gaussian in the preview: the more there is, the more the light of the single LEDs blends.
+ * `CHANNEL_DEPTH = STRIP_W + STRIP_DEPTH_EXTRA`: the strip on its edge, the air above it and the plate
+ * of the diffuser, which sits inside the channel on its step.
  */
-export const LED_AIR = 6;
+export const STRIP_DEPTH_EXTRA = WALL_MOUNT_HEADROOM + DIFFUSER_T_DEFAULT;
 
-/**
- * Sideways bend of a joint without cutting, for a stiff strip or one with a short joint: it is the
- * flex the circuit holds by itself. It applies to sleeved strips (IP65).
- */
-export const CUT_BEND_STIFF_DEG = 10;
+/** Depth of the channel that suits a strip `stripW` wide standing on the wall. */
+export function wallMountDepth(stripW: number): number {
+  return Math.round((stripW + STRIP_DEPTH_EXTRA) * 100) / 100;
+}
 
-/**
- * Sideways bend of a joint of the unsleeved WS2812B, at every density (144 included, by
- * Davide's choice: not yet tried): the circuit ripples
- * on the copper pads and rotates. Tried by Davide on 15 November 2026 on a 10 mm 60 LED/m strip:
- * 90° in four joints, on the table. To be confirmed inside a printed channel.
- */
-export const CUT_BEND_FLEX_DEG = 30;
+/** Air around the closed connector in its opening, per side, mm. */
+export const CONNECTOR_CLEARANCE = 0.3;
+/** How far the connector opening goes past the end of the centreline, into the rounded end, mm. */
+export const CONNECTOR_END_REACH = 2;
+/** Floor left between the connector opening and the foot of the walls, mm: the part stays in one piece. */
+export const CONNECTOR_WALL_KEEP = 1;
 
-/** Assembly minutes for each of the first cuts: cut, orient the piece, resolder three pads. */
+/** Assembly minutes for each of the first strip pieces: cut, stick to the wall, clip the two connectors. */
 export const ASSEMBLY_MIN_PER_CUT = 10;
-/** Cuts counted at the full time. After these the work is a routine and goes faster. */
+/** Pieces counted at the full time. After these the work is a routine and goes faster. */
 export const ASSEMBLY_FULL_CUTS = 5;
-/** Assembly minutes for every cut after the first `ASSEMBLY_FULL_CUTS`. */
+/** Assembly minutes for every piece after the first `ASSEMBLY_FULL_CUTS`. */
 export const ASSEMBLY_MIN_PER_EXTRA_CUT = 4;
 
 /**
- * Assembly minutes for `cuts` cuts (cuts on bends and jumpers together): the first
+ * Assembly minutes for `cuts` pieces of work (strip pieces and jumpers together): the first
  * `ASSEMBLY_FULL_CUTS` at `ASSEMBLY_MIN_PER_CUT`, the others at `ASSEMBLY_MIN_PER_EXTRA_CUT`.
- * Davide's choice of 18 November 2026: a flat 10 minutes per cut priced cursive signs out of the market.
+ * Tiers chosen by Davide on 18 November 2026.
  */
 export function assemblyMinutes(cuts: number): number {
   const count = Math.max(0, Math.floor(cuts));
@@ -321,15 +316,9 @@ export function assemblyMinutes(cuts: number): number {
 }
 
 /**
- * Classic WS2812B family on a flexible circuit: 10 mm wide, 2 mm thick, one LED
- * per cut unit. **It does not bend sideways**, but it can be cut at every LED: on a bend it becomes a chain
- * of short straight pieces one cut unit long, reconnected to each other. So there is no bend
- * limit of the strip: every cut costs assembly time (`assemblyMinutes`). Catalogue
- * measurements (SK6812/WS2812B 5050, 10 mm), to be confirmed with the caliper.
- */
-/**
- * WS2812B on a flexible circuit. `width` is the width of the circuit: 10 mm is the common strip
- * (5050 LEDs), the narrow 8, 5 and 4 mm ones (5050 or 3535 LEDs) fit closer strokes.
+ * WS2812B on a flexible circuit, one LED per cut unit. `width` is the width of the circuit: 10 mm is
+ * the common strip (5050 LEDs), the narrow 8, 5 and 4 mm ones (5050 or 3535 LEDs) make a lower sign.
+ * Catalogue measurements, to be confirmed with the caliper.
  */
 function ws2812b(ledPerM: number, ip: 'IP20' | 'IP65', thickness: number, width = 10.0): StripProfile {
   const narrow = width < 10;
@@ -338,19 +327,17 @@ function ws2812b(ledPerM: number, ip: 'IP20' | 'IP65', thickness: number, width 
     name: `WS2812B ${ledPerM} LED/m ${narrow ? `${width} mm` : ip}`,
     STRIP_W: width,
     STRIP_T: thickness,
-    CHANNEL_W: Math.round((width + CHANNEL_CLEARANCE) * 100) / 100,
-    // The "hinge" here is the cut: one straight piece per cut unit, and between two pieces the angle
-    // that is needed. 90° is the geometric limit of two pieces side by side in the channel, not of the strip.
+    CHANNEL_W: WALL_MOUNT_CHANNEL_W,
+    // The strip bends between one LED and the next: one "hinge" per LED, up to 90°. It sets the
+    // tightest curve the sign can have (`rMin`).
     HINGE_PITCH: Math.round((1000 / ledPerM) * 100) / 100,
     HINGE_MAX_DEG: 90,
     CUT_PITCH: Math.round((1000 / ledPerM) * 100) / 100,
     LED_PER_M: ledPerM,
-    sideBend: false,
-    // Unsleeved, it bends the same at every density: the 144 like the adhesive 60 (decided by Davide on 17 November 2026).
-    cutBendDeg: ip === 'IP20' ? CUT_BEND_FLEX_DEG : CUT_BEND_STIFF_DEG,
+    cob: false,
     measured: false,
     eurPerM: null,
-    notes: 'Misure di catalogo. Piega di lato sulle piazzole fino a un certo angolo per giunto: oltre si taglia e si ricollega.',
+    notes: 'Catalogue measurements.',
   };
 }
 
@@ -364,7 +351,7 @@ export const WS2812B_60_IP65: StripProfile = Object.freeze(ws2812b(60, 'IP65', 2
 export const WS2812B_60_8MM: StripProfile = Object.freeze(ws2812b(60, 'IP20', 2.0, 8.0));
 export const WS2812B_60_5MM: StripProfile = Object.freeze(ws2812b(60, 'IP20', 2.0, 5.0));
 export const WS2812B_60_4MM: StripProfile = Object.freeze(ws2812b(60, 'IP20', 1.8, 4.0));
-/** Narrow and dense: 7 mm pieces, it fits the curls of cursives. Many cuts on bends. */
+/** Narrow and dense. */
 export const WS2812B_144_5MM: StripProfile = Object.freeze(ws2812b(144, 'IP20', 2.0, 5.0));
 
 /** TOPAI WS2812B COB 5 mm, 160 LED/m (SPEC §2). */
@@ -373,18 +360,17 @@ export const COB_5MM: StripProfile = Object.freeze({
   name: 'TOPAI WS2812B COB 5 mm',
   STRIP_W: 5.0,
   STRIP_T: 2.0,
-  CHANNEL_W: 5.4,
-  HINGE_PITCH: 10.0,
-  HINGE_MAX_DEG: 40,
+  CHANNEL_W: WALL_MOUNT_CHANNEL_W,
+  // One chip every 6.25 mm: on the wall it bends between them like the others.
+  HINGE_PITCH: 6.25,
+  HINGE_MAX_DEG: 90,
   CUT_PITCH: 10.0,
   LED_PER_M: 160,
-  // Notches on the edges every ~1 cm: on part B of the bend test it follows up to 45°, 40° is the margin.
-  sideBend: true,
-  cutBendDeg: 0,
+  cob: true,
   measured: true,
   // 5 m reel at €25.69 excluding VAT (16 November 2026).
   eurPerM: 5.14,
-  notes: 'Misurata sul campione stampato: segue le curve fino a 45°, al 90° va tagliata.',
+  notes: 'Width and thickness measured on the sample.',
 });
 
 export const STRIP_PROFILES: readonly StripProfile[] = Object.freeze([
@@ -401,8 +387,7 @@ export const STRIP_PROFILES: readonly StripProfile[] = Object.freeze([
 
 /**
  * The strip Davide uses and offers by preference: WS2812B 144 LED/m, 10 mm wide (choice of
- * 17 November 2026). **It does not bend sideways**: on a bend it must be cut and reconnected, and the bill of materials counts
- * the cuts and the assembly time. Whoever wants fewer solder joints picks the COB.
+ * 17 November 2026).
  */
 export const DEFAULT_STRIP: StripProfile = WS2812B_144;
 
@@ -455,9 +440,17 @@ export interface Params {
   ANCHOR_BOSS: boolean;
   ANCHOR_BOSS_D: number;
   ANCHOR_BOSS_H: number;
+  /**
+   * Opening in the channel floor at each end of a strip piece, for a clip connector: length and width of
+   * the closed connector, mm. The opening is `CONNECTOR_CLEARANCE` larger per side, lies along the
+   * channel and does not touch the foot of the walls. A closed loop has two, end to end, where the
+   * strip starts and comes back. Either at 0: the round hole or the slot below.
+   */
+  CONNECTOR_L: number;
+  CONNECTOR_W: number;
   /** Wire slot: width, by default equal to the channel */
   WIRE_SLOT_W: number;
-  /** Wire slot: last mm of the segment, flush with the rounded end */
+  /** Last mm of each end of a segment without strip. With the old slot, its length. */
   WIRE_SLOT_L: number;
   /** 45° chamfer on the inner lip of the slot, segment side, where the strip goes down */
   SLOT_LIP_CHAMFER: number;
@@ -483,6 +476,11 @@ export interface Params {
    * on every side, and the diffuser with it. 0: no step, the diffuser is held by friction alone.
    */
   DIFFUSER_LEDGE: number;
+  /**
+   * Skirt of the diffuser, mm: a thin wall that goes down from the plate along the channel wall facing
+   * the LEDs (the right one, from DIN to DOUT). Printed white with the plate, it is the reflector. 0: plate only.
+   */
+  DIFFUSER_SKIRT_T: number;
   EDGE_PROFILE: EdgeProfile;
   /** Vertical height of the chamfer; ≤ CHANNEL_DEPTH */
   CHAMFER_SIZE: number;
@@ -524,8 +522,8 @@ export const DEFAULT_PARAMS: Readonly<Params> = Object.freeze({
   BOX_ID: 'auto',
 
   CHANNEL_W: DEFAULT_STRIP.CHANNEL_W,
-  /** Strip thickness plus LED_AIR: the air between the LEDs and the diffuser. */
-  CHANNEL_DEPTH: DEFAULT_STRIP.STRIP_T + LED_AIR,
+  /** The strip on its edge, the air above it and the plate of the diffuser. */
+  CHANNEL_DEPTH: wallMountDepth(DEFAULT_STRIP.STRIP_W),
   WALL: 2.2,
   WALL_MIN: 1.2,
   MIN_GAP: 1.0,
@@ -537,17 +535,22 @@ export const DEFAULT_PARAMS: Readonly<Params> = Object.freeze({
   ANCHOR_BOSS: false,
   ANCHOR_BOSS_D: 8,
   ANCHOR_BOSS_H: 6,
+  // Clip connector for 10 mm 3-pin strips, closed: 16 × 6 mm (measured by Davide, 26 November 2026).
+  CONNECTOR_L: 16,
+  CONNECTOR_W: 6,
   WIRE_SLOT_W: DEFAULT_STRIP.CHANNEL_W,
   WIRE_SLOT_L: 6.0,
   SLOT_LIP_CHAMFER: 1.0,
-  WIRE_HOLE_D: 8.0,
-  PATH_HOLE_D: 4.0,
+  // The connector openings replace the round end holes; the strip is not cut along the path.
+  WIRE_HOLE_D: 0,
+  PATH_HOLE_D: 0,
   PATH_HOLE_PITCH: 12.0,
   CABLE_HOLE_D: 6.0,
   CROSSING_GAP: 3.0,
-  DIFFUSER_T: 1.2,
+  DIFFUSER_T: DIFFUSER_T_DEFAULT,
   DIFFUSER_CLEARANCE: 0.15,
-  DIFFUSER_LEDGE: 0,
+  DIFFUSER_LEDGE: 1.0,
+  DIFFUSER_SKIRT_T: 0.8,
   EDGE_PROFILE: 'square',
   CHAMFER_SIZE: 1.5,
   CHAMFER_ANGLE: 45,
@@ -577,7 +580,7 @@ export function resolveParams(overrides: Partial<Params> = {}): Params {
           STRIP_W: profile.STRIP_W,
           STRIP_T: profile.STRIP_T,
           CHANNEL_W: profile.CHANNEL_W,
-          CHANNEL_DEPTH: profile.STRIP_T + LED_AIR,
+          CHANNEL_DEPTH: wallMountDepth(profile.STRIP_W),
           WIRE_SLOT_W: profile.CHANNEL_W,
           HINGE_PITCH: profile.HINGE_PITCH,
           HINGE_MAX_DEG: profile.HINGE_MAX_DEG,
@@ -601,16 +604,23 @@ export function minLetterH(p: Pick<StripProfile, 'HINGE_PITCH' | 'HINGE_MAX_DEG'
 }
 
 /**
- * Does the strip fit in the channel? Warnings like the generator's others: a channel
- * narrower or shallower than the strip describes a part that cannot be assembled.
+ * Does the strip fit in the channel, standing on the wall? Warnings like the generator's others: a
+ * channel too shallow or too narrow describes a part that cannot be assembled.
  */
-export function stripFitWarnings(p: Pick<Params, 'STRIP_W' | 'STRIP_T' | 'CHANNEL_W' | 'CHANNEL_DEPTH'>): string[] {
+export function stripFitWarnings(
+  p: Pick<Params, 'STRIP_W' | 'STRIP_T' | 'CHANNEL_W' | 'CHANNEL_DEPTH'> &
+    Partial<Pick<Params, 'DIFFUSER_T' | 'DIFFUSER_SKIRT_T' | 'DIFFUSER_CLEARANCE'>>,
+): string[] {
   const out: string[] = [];
-  if (p.CHANNEL_W < p.STRIP_W) {
-    out.push(`Channel ${p.CHANNEL_W} mm wide: the ${p.STRIP_W} mm strip does not fit.`);
+  const plate = Math.max(p.DIFFUSER_T ?? 0, 0);
+  if (p.CHANNEL_DEPTH - plate < p.STRIP_W) {
+    out.push(
+      `Channel ${p.CHANNEL_DEPTH} mm deep: the ${p.STRIP_W} mm strip standing on the wall does not fit under the diffuser.`,
+    );
   }
-  if (p.CHANNEL_DEPTH < p.STRIP_T) {
-    out.push(`Channel ${p.CHANNEL_DEPTH} mm deep: the strip is ${p.STRIP_T} mm thick.`);
+  const skirt = plate > 0 ? Math.max(p.DIFFUSER_SKIRT_T ?? 0, 0) + Math.max(p.DIFFUSER_CLEARANCE ?? 0, 0) : 0;
+  if (p.CHANNEL_W - skirt < p.STRIP_T) {
+    out.push(`Channel ${p.CHANNEL_W} mm wide: no room for the ${p.STRIP_T} mm strip on the wall.`);
   }
   return out;
 }

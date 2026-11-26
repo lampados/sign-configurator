@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PARAMS } from '../src/config';
-import { buildAnchorTest, planAnchorTest } from '../src/tools/anchorTestGeometry';
+import { ANCHOR_TEST_DEFAULTS, buildAnchorTest, planAnchorTest } from '../src/tools/anchorTestGeometry';
 
 describe('anchor test coupon', () => {
   it('thickens the floor to seat the insert and stays flat', async () => {
@@ -11,7 +10,7 @@ describe('anchor test coupon', () => {
       expect(result.genus).toBe(result.plan.grooveHoles.length);
       expect(result.plan.floor).toBeCloseTo(6 + 0.4 + 0.6, 6);
       expect(result.bounds.min[2]).toBeCloseTo(0, 4);
-      expect(result.bounds.max[2]).toBeCloseTo(result.plan.floor + DEFAULT_PARAMS.CHANNEL_DEPTH, 4);
+      expect(result.bounds.max[2]).toBeCloseTo(result.plan.floor + ANCHOR_TEST_DEFAULTS.CHANNEL_DEPTH, 4);
     } finally {
       result.manifold.delete();
     }

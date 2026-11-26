@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHANNEL_CLEARANCE,
   DEFAULT_PARAMS,
   DEFAULT_STRIP,
-  LED_AIR,
+  STRIP_DEPTH_EXTRA,
+  WALL_MOUNT_CHANNEL_W,
+  wallMountDepth,
   minLetterH,
   resolveParams,
   rMin,
@@ -16,25 +17,27 @@ import {
 } from '../src/config';
 
 describe('config', () => {
-  it('R_MIN ≈ 14.6 mm with 10 mm hinges at 40°, like the COB', () => {
-    const cob = STRIP_PROFILES.find((s) => s.id === 'cob-5mm')!;
-    expect(cob.HINGE_MAX_DEG).toBe(40);
-    expect(rMin(cob)).toBeCloseTo(14.62, 2);
+  it('R_MIN = HINGE_PITCH / (2·sin(HINGE_MAX_DEG / 2)): 14.6 mm with 10 mm hinges at 40°', () => {
+    expect(rMin({ HINGE_PITCH: 10, HINGE_MAX_DEG: 40 })).toBeCloseTo(14.62, 2);
   });
 
-  it('the default strip does not bend sideways: on a bend it is cut, with no bend limit of its own', () => {
-    expect(DEFAULT_STRIP.sideBend).toBe(false);
-    // 90° is the limit of two straight pieces side by side, not of the strip.
+  it('on the wall every strip bends between one LED and the next, up to 90°', () => {
+    for (const strip of STRIP_PROFILES) expect(strip.HINGE_MAX_DEG, strip.id).toBe(90);
+    // Only the COB is drawn as a continuous band.
+    expect(STRIP_PROFILES.filter((strip) => strip.cob).map((strip) => strip.id)).toEqual(['cob-5mm']);
     expect(DEFAULT_PARAMS.HINGE_MAX_DEG).toBe(90);
     expect(rMin(DEFAULT_PARAMS)).toBeCloseTo(DEFAULT_PARAMS.HINGE_PITCH / Math.SQRT2, 6);
   });
 
   it('total height = FLOOR + CHANNEL_DEPTH', () => {
     expect(totalHeight(DEFAULT_PARAMS)).toBe(DEFAULT_PARAMS.FLOOR + DEFAULT_PARAMS.CHANNEL_DEPTH);
-    expect(totalHeight(DEFAULT_PARAMS)).toBe(12);
+    // 4 of floor, the 10 mm strip on its edge, 2 of air, 1.2 of diffuser.
+    expect(totalHeight(DEFAULT_PARAMS)).toBeCloseTo(17.2, 9);
   });
 
-  it("the wire slot is as wide as the channel and sits in the last millimetres", () => {
+  it('a connector opening at each end, no round holes; the last millimetres carry no strip', () => {
+    expect([DEFAULT_PARAMS.CONNECTOR_L, DEFAULT_PARAMS.CONNECTOR_W]).toEqual([16, 6]);
+    expect([DEFAULT_PARAMS.WIRE_HOLE_D, DEFAULT_PARAMS.PATH_HOLE_D]).toEqual([0, 0]);
     expect(DEFAULT_PARAMS.WIRE_SLOT_W).toBe(DEFAULT_PARAMS.CHANNEL_W);
     expect(DEFAULT_PARAMS.WIRE_SLOT_L).toBe(6);
     expect(DEFAULT_PARAMS.WALL_MIN).toBe(1.2);
@@ -46,10 +49,8 @@ describe('config', () => {
     expect(DEFAULT_STRIP.id).toBe('ws2812b-144');
     expect(DEFAULT_PARAMS.STRIP_W).toBe(10);
     expect(DEFAULT_PARAMS.STRIP_T).toBe(2);
-    expect(DEFAULT_PARAMS.CHANNEL_W).toBe(10.4);
+    expect(DEFAULT_PARAMS.CHANNEL_W).toBe(10);
     expect(DEFAULT_PARAMS.LED_PER_M).toBe(144);
-    // Between the LEDs and the diffuser LED_AIR is left.
-    expect(DEFAULT_PARAMS.CHANNEL_DEPTH - DEFAULT_PARAMS.STRIP_T).toBe(LED_AIR);
     expect(DEFAULT_PARAMS.STRIP_W).toBe(DEFAULT_STRIP.STRIP_W);
     expect(DEFAULT_PARAMS.STRIP_T).toBe(DEFAULT_STRIP.STRIP_T);
     expect(DEFAULT_PARAMS.CHANNEL_W).toBe(DEFAULT_STRIP.CHANNEL_W);
@@ -76,32 +77,39 @@ describe('config', () => {
 });
 
 describe('strip and channel', () => {
-  it('every profile has a channel as wide as the strip plus the tolerance', () => {
-    for (const profile of STRIP_PROFILES) {
-      expect(profile.CHANNEL_W, profile.id).toBeCloseTo(profile.STRIP_W + CHANNEL_CLEARANCE, 9);
-    }
+  it('the strip stands on the wall: the channel has the same width for every profile', () => {
+    for (const profile of STRIP_PROFILES) expect(profile.CHANNEL_W, profile.id).toBe(WALL_MOUNT_CHANNEL_W);
   });
 
-  it('the default depth is the strip thickness plus the air above the LEDs', () => {
-    expect(DEFAULT_PARAMS.CHANNEL_DEPTH).toBeCloseTo(DEFAULT_PARAMS.STRIP_T + LED_AIR, 9);
+  it('the depth is the width of the strip plus the air above it and the diffuser', () => {
+    expect(STRIP_DEPTH_EXTRA).toBeCloseTo(3.2, 9);
+    expect(DEFAULT_PARAMS.CHANNEL_DEPTH).toBeCloseTo(DEFAULT_PARAMS.STRIP_W + STRIP_DEPTH_EXTRA, 9);
+    expect(DEFAULT_PARAMS.CHANNEL_DEPTH).toBe(wallMountDepth(10));
+    // A narrow strip makes a lower sign.
+    expect(resolveParams({ STRIP_ID: 'ws2812b-60-5mm' }).CHANNEL_DEPTH).toBe(wallMountDepth(5));
+  });
+
+  it('the diffuser rests on a step and carries a skirt', () => {
+    expect(DEFAULT_PARAMS.DIFFUSER_LEDGE).toBe(1);
+    expect(DEFAULT_PARAMS.DIFFUSER_SKIRT_T).toBe(0.8);
   });
 
   it('a channel that does not hold the strip warns', () => {
     expect(stripFitWarnings(DEFAULT_PARAMS)).toEqual([]);
-    const narrow = stripFitWarnings({ ...DEFAULT_PARAMS, CHANNEL_W: 6 });
+    const narrow = stripFitWarnings({ ...DEFAULT_PARAMS, CHANNEL_W: 2.5 });
     expect(narrow).toHaveLength(1);
-    expect(narrow[0]).toMatch(/Channel 6 mm wide: the 10 mm strip does not fit/);
-    const shallow = stripFitWarnings({ ...DEFAULT_PARAMS, CHANNEL_DEPTH: 1 });
+    expect(narrow[0]).toMatch(/Channel 2.5 mm wide: no room for the 2 mm strip on the wall/);
+    const shallow = stripFitWarnings({ ...DEFAULT_PARAMS, CHANNEL_DEPTH: 9 });
     expect(shallow).toHaveLength(1);
-    expect(shallow[0]).toMatch(/Channel 1 mm deep: the strip is 2 mm thick/);
-    // A channel exactly as wide as the strip passes: the tolerance is advice, not an obligation.
-    expect(stripFitWarnings({ ...DEFAULT_PARAMS, CHANNEL_W: DEFAULT_PARAMS.STRIP_W })).toEqual([]);
+    expect(shallow[0]).toMatch(/Channel 9 mm deep: the 10 mm strip standing on the wall does not fit under the diffuser/);
+    // Exactly the strip under the diffuser passes: the air above is advice, not an obligation.
+    expect(stripFitWarnings({ ...DEFAULT_PARAMS, CHANNEL_DEPTH: DEFAULT_PARAMS.STRIP_W + DEFAULT_PARAMS.DIFFUSER_T })).toEqual([]);
   });
 });
 
 describe('narrow strips', () => {
-  it('the channel follows the width, the pitch stays that of the density', async () => {
-    const { STRIP_PROFILES, CHANNEL_CLEARANCE } = await import('../src/config');
+  it('the depth follows the width, the pitch stays that of the density', async () => {
+    const { STRIP_PROFILES } = await import('../src/config');
     const byId = (id: string) => STRIP_PROFILES.find((strip) => strip.id === id)!;
     for (const [id, width, pitch] of [
       ['ws2812b-60-8mm', 8, 16.67],
@@ -111,9 +119,9 @@ describe('narrow strips', () => {
     ] as const) {
       const strip = byId(id);
       expect(strip.STRIP_W).toBe(width);
-      expect(strip.CHANNEL_W).toBeCloseTo(width + CHANNEL_CLEARANCE, 6);
+      expect(resolveParams({ STRIP_ID: id }).CHANNEL_DEPTH).toBe(wallMountDepth(width));
       expect(strip.CUT_PITCH).toBe(pitch);
-      expect(strip.sideBend).toBe(false);
+      expect(strip.cob).toBe(false);
       expect(strip.measured).toBe(false);
     }
     expect(new Set(STRIP_PROFILES.map((strip) => strip.id)).size).toBe(STRIP_PROFILES.length);
@@ -123,14 +131,7 @@ describe('narrow strips', () => {
   });
 });
 
-describe('bending without a cut', () => {
-  it('30° for unsleeved WS2812B at every density, 10° for IP65', async () => {
-    const { STRIP_PROFILES } = await import('../src/config');
-    const deg = (id: string) => STRIP_PROFILES.find((strip) => strip.id === id)!.cutBendDeg;
-    for (const id of ['ws2812b-60', 'ws2812b-30', 'ws2812b-60-8mm', 'ws2812b-60-5mm', 'ws2812b-60-4mm', 'ws2812b-144', 'ws2812b-144-5mm']) expect(deg(id), id).toBe(30);
-    for (const id of ['ws2812b-60-ip65']) expect(deg(id), id).toBe(10);
-  });
-
+describe('shop and support', () => {
   it('the shop comes from build variables; without them, no cart', () => {
     expect(shopOf('https://shop.example.test/', '1637')).toEqual({ url: 'https://shop.example.test', productId: 1637 });
     expect(shopOf(' https://example.test/negozio/ ', ' 12 ')).toEqual({ url: 'https://example.test/negozio', productId: 12 });

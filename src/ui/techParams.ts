@@ -10,18 +10,14 @@ import { CONTROLLERS, DEFAULT_PARAMS, STRIP_VOLTAGES, type EdgeProfile, type Par
 export type TechNumericKey =
   | 'STRIP_W'
   | 'STRIP_T'
-  | 'HINGE_PITCH'
-  | 'HINGE_MAX_DEG'
   | 'CHANNEL_W'
   | 'CHANNEL_DEPTH'
   | 'FLOOR'
   | 'DIFFUSER_LEDGE'
-  | 'WIRE_SLOT_W'
+  | 'DIFFUSER_SKIRT_T'
+  | 'CONNECTOR_L'
+  | 'CONNECTOR_W'
   | 'WIRE_SLOT_L'
-  | 'SLOT_LIP_CHAMFER'
-  | 'WIRE_HOLE_D'
-  | 'PATH_HOLE_D'
-  | 'PATH_HOLE_PITCH'
   | 'CHAMFER_SIZE'
   | 'CHAMFER_ANGLE'
   | 'LAYER_STEP'
@@ -50,8 +46,6 @@ export const TECH_GROUPS: readonly TechGroup[] = [
     fields: [
       { key: 'STRIP_W', label: 'Strip width', unit: 'mm', min: 1, max: 20, step: 0.1 },
       { key: 'STRIP_T', label: 'Strip thickness', unit: 'mm', min: 0.2, max: 6, step: 0.1 },
-      { key: 'HINGE_PITCH', label: 'Hinge pitch', unit: 'mm', min: 1, max: 50, step: 0.1 },
-      { key: 'HINGE_MAX_DEG', label: 'Max bend per hinge', unit: '°', min: 1, max: 90, step: 1 },
     ],
   },
   {
@@ -62,18 +56,16 @@ export const TECH_GROUPS: readonly TechGroup[] = [
       { key: 'CHANNEL_DEPTH', label: 'Channel depth', unit: 'mm', min: 1, max: 40, step: 0.1 },
       { key: 'FLOOR', label: 'Floor thickness', unit: 'mm', min: 1, max: 20, step: 0.1 },
       { key: 'DIFFUSER_LEDGE', label: 'Diffuser ledge', unit: 'mm', min: 0, max: 2, step: 0.1 },
+      { key: 'DIFFUSER_SKIRT_T', label: 'Diffuser skirt', unit: 'mm', min: 0, max: 3, step: 0.1 },
     ],
   },
   {
     id: 'wires',
-    title: 'Wires',
+    title: 'Connectors',
     fields: [
-      { key: 'WIRE_HOLE_D', label: 'End hole', unit: 'mm', min: 0, max: 25, step: 0.1 },
-      { key: 'PATH_HOLE_D', label: 'Path hole', unit: 'mm', min: 0, max: 25, step: 0.1 },
-      { key: 'PATH_HOLE_PITCH', label: 'Path hole spacing', unit: 'mm', min: 3, max: 200, step: 0.5 },
-      { key: 'WIRE_SLOT_W', label: 'Slot width', unit: 'mm', min: 0.5, max: 25, step: 0.1 },
+      { key: 'CONNECTOR_L', label: 'Connector length', unit: 'mm', min: 4, max: 40, step: 0.5 },
+      { key: 'CONNECTOR_W', label: 'Connector width', unit: 'mm', min: 2, max: 20, step: 0.5 },
       { key: 'WIRE_SLOT_L', label: 'End clearance', unit: 'mm', min: 0.5, max: 30, step: 0.1 },
-      { key: 'SLOT_LIP_CHAMFER', label: 'Lip chamfer', unit: 'mm', min: 0, max: 10, step: 0.1 },
     ],
   },
   {
@@ -107,12 +99,9 @@ export const TECH_FOCUS: Readonly<Partial<Record<TechNumericKey | 'WALL' | 'EDGE
   CHANNEL_DEPTH: 'channelDepth',
   FLOOR: 'floor',
   WALL: 'housing',
-  WIRE_HOLE_D: 'endHoles',
-  WIRE_SLOT_W: 'endHoles',
+  CONNECTOR_L: 'endHoles',
+  CONNECTOR_W: 'endHoles',
   WIRE_SLOT_L: 'endHoles',
-  SLOT_LIP_CHAMFER: 'endHoles',
-  PATH_HOLE_D: 'pathHoles',
-  PATH_HOLE_PITCH: 'pathHoles',
   EDGE_PROFILE: 'housing',
   CHAMFER_SIZE: 'housing',
   CHAMFER_ANGLE: 'housing',
@@ -120,17 +109,6 @@ export const TECH_FOCUS: Readonly<Partial<Record<TechNumericKey | 'WALL' | 'EDGE
   BED_W: 'cuts',
   BED_H: 'cuts',
 };
-
-/**
- * Fields that only shape the old wire slot: with a round end hole (`WIRE_HOLE_D` > 0) they change
- * nothing the customer can see, and the Tech tool hides them (SPEC §12.2).
- */
-export const SLOT_ONLY_FIELDS: readonly TechNumericKey[] = ['WIRE_SLOT_W', 'SLOT_LIP_CHAMFER'];
-
-/** The slot fields show only when the end hole is off (0, or not a valid number above 0). */
-export function slotFieldsShown(endHole: string): boolean {
-  return !(Number(endHole) > 0);
-}
 
 export const TECH_FIELDS: readonly TechField[] = TECH_GROUPS.flatMap((group) => group.fields);
 
@@ -159,11 +137,11 @@ export function voltageOptions(): { value: number; label: string; isDefault: boo
   return STRIP_VOLTAGES.map((value) => ({ value, label: `${value} V`, isDefault: value === DEFAULT_PARAMS.STRIP_V }));
 }
 
-/** Strips in the menu: the model sets measurements, hinges, cut pitch and density. */
+/** Strips in the menu: the model sets measurements, cut pitch and density. */
 export function stripOptions(): { value: string; label: string; isDefault: boolean }[] {
   return STRIP_PROFILES.map((strip) => ({
     value: strip.id,
-    label: `${strip.name} · ${strip.STRIP_W} × ${strip.STRIP_T} mm${strip.sideBend ? '' : ` · cut over ${strip.cutBendDeg}°`}`,
+    label: `${strip.name} · ${strip.STRIP_W} × ${strip.STRIP_T} mm`,
     isDefault: strip.id === DEFAULT_PARAMS.STRIP_ID,
   }));
 }

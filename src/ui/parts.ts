@@ -71,7 +71,7 @@ function table(kind: SupplyKind): string {
 
 const strips = STRIP_PROFILES.map(
   (p) => `<tr><th scope="row">${num(p.STRIP_W)} × ${num(p.STRIP_T)} mm</th>
-    <td>${num(p.CHANNEL_W)} mm</td><td>${p.LED_PER_M} LED/m</td><td>${num(p.HINGE_PITCH)} mm</td><td>${num(p.CUT_PITCH)} mm</td></tr>`,
+    <td>${num(p.CHANNEL_W)} mm</td><td>${p.LED_PER_M} LED/m</td><td>${num(p.CUT_PITCH)} mm</td></tr>`,
 ).join('');
 
 const mm = (size: readonly number[]): string => `${size.map(num).join(' × ')} mm`;
@@ -146,7 +146,7 @@ document.querySelector('#parts')!.innerHTML = `
     <div class="section-head"><h2>LED strips</h2>${addOne('LED strip')}</div>
     <div class="scroll"><table>
       <thead><tr><th scope="col">Strip (W × T)</th><th scope="col">Channel</th><th scope="col">Density</th>
-        <th scope="col">Hinge pitch</th><th scope="col">Cut pitch</th></tr></thead>
+        <th scope="col">Cut pitch</th></tr></thead>
       <tbody>${strips}</tbody>
     </table></div>
   </section>

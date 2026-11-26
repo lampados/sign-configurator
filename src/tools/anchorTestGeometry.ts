@@ -44,8 +44,9 @@ export interface AnchorTestParams
 }
 
 export const ANCHOR_TEST_DEFAULTS: AnchorTestParams = {
-  CHANNEL_W: DEFAULT_PARAMS.CHANNEL_W,
-  CHANNEL_DEPTH: DEFAULT_PARAMS.CHANNEL_DEPTH,
+  // A short stretch of housing is enough to try the seats: the channel of the first prints.
+  CHANNEL_W: 10.4,
+  CHANNEL_DEPTH: 8,
   WALL: DEFAULT_PARAMS.WALL,
   FLOOR: DEFAULT_PARAMS.FLOOR,
   // M2.5 × 4 × 3.5 brass insert.
@@ -63,7 +64,7 @@ export const ANCHOR_TEST_DEFAULTS: AnchorTestParams = {
   GROOVE_COUNT: 3,
   GROOVE_DEPTH: 2.5,
   GROOVE_LIP: 0.3,
-  GROOVE_HOLE_D: DEFAULT_PARAMS.PATH_HOLE_D,
+  GROOVE_HOLE_D: 4,
 };
 
 const SEAT_PITCH = 16;

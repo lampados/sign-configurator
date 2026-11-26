@@ -43,8 +43,8 @@ describe('solid colour on the diffuser', () => {
 });
 
 describe('light points', () => {
-  it('sigma is CHANNEL_DEPTH minus the strip thickness', () => {
-    expect(ledToDiffuserMm(DEFAULT_PARAMS)).toBeCloseTo(DEFAULT_PARAMS.CHANNEL_DEPTH - DEFAULT_PARAMS.STRIP_T);
+  it('sigma is the channel width minus the strip thickness: the light crosses the channel', () => {
+    expect(ledToDiffuserMm(DEFAULT_PARAMS)).toBeCloseTo(DEFAULT_PARAMS.CHANNEL_W - DEFAULT_PARAMS.STRIP_T);
     const gap = ledToDiffuserMm(DEFAULT_PARAMS);
     expect(gaussianWeight(0, 0, gap)).toBeCloseTo(1);
     expect(gaussianWeight(gap, 0, gap)).toBeCloseTo(Math.exp(-0.5), 5);

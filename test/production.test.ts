@@ -11,8 +11,18 @@ import { sourceFromPaths } from '../src/geometry/segment';
 import { buildStrip } from '../src/geometry/strip';
 import { generateSign } from '../src/worker/generate';
 
-// Cusps with a pocket apply to a strip that follows curves: the COB.
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
+// The geometry the housing still makes without a connector size: round holes at the ends and along the
+// path, and a strip that takes 40° per hinge, so a 90° cusp splits it and makes a pocket.
+const BENDABLE = resolveParams({
+  STRIP_ID: 'cob-5mm',
+  HINGE_PITCH: 10,
+  HINGE_MAX_DEG: 40,
+  CHANNEL_W: 5.4,
+  CONNECTOR_L: 0,
+  CONNECTOR_W: 0,
+  WIRE_HOLE_D: 8,
+  PATH_HOLE_D: 4,
+});
 
 const readPublic: FontBytesReader = async (file) => {
   const b = await readFile(`public/${file}`);

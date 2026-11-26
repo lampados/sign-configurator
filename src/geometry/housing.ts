@@ -1,6 +1,7 @@
 // [H]+[I] Constant-width outer profile on the smoothed line [E] (SPEC §5).
-// The chain sagitta widens only the inner side, down to WALL_MIN.
-// At crossings the channel continues; the strip does not. The outline does not extend beyond the end.
+// The strip stands on the left wall of the channel (DIN → DOUT) and follows it: the channel keeps its
+// width on every curve. At crossings the channel continues; the strip does not. The outline does not
+// extend beyond the end.
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2 } from 'manifold-3d';
 import { HOLE_CLEARANCE_MM, cornerJoints, crossingAhead, type CornerJoint } from '../export/bom';
 import { totalHeight, type Params } from '../config';
@@ -13,6 +14,9 @@ import {
   placeAnchorHoles,
   cableHoleSolid,
   lipChamferSolid,
+  connectorCenter,
+  connectorKeepIn,
+  connectorOpening,
   wireHoleCenter,
   wireHoleD,
   wireHoleSection,
@@ -60,6 +64,8 @@ export interface HousingSlot {
   points: [number, number][];
   /** Diameter, if the opening is a round hole (`WIRE_HOLE_D`); absent if it is a slot. */
   d?: number;
+  /** The opening lets a clip connector through: the backdrop repeats its shape. */
+  connector?: true;
 }
 
 export interface HousingPocket {
@@ -70,6 +76,8 @@ export interface HousingPocket {
   points: [number, number][];
   /** Diameter, if the opening is a round hole; absent if it is a pocket. */
   d?: number;
+  /** The opening lets clip connectors through: the backdrop repeats its shape. */
+  connector?: true;
 }
 
 export interface HousingModel {
@@ -131,10 +139,25 @@ interface Run {
   ends: SlotEnd[];
 }
 
-function prepareRun(path: HousingPath, line: readonly Vec2[], crossings: readonly Vec2[], gap: number): Run {
+/**
+ * `connectors`: every end of a strip piece gets its opening, also next to a crossing, and a closed loop
+ * gets two end to end at its seam, where the strip starts and comes back.
+ */
+function prepareRun(path: HousingPath, line: readonly Vec2[], crossings: readonly Vec2[], gap: number, connectors: boolean): Run {
   const channelLine = line.map((p): Vec2 => [p[0], p[1]]);
   const ends: SlotEnd[] = [];
-  if (path.closed || line.length < 2) return { channelLine, ends };
+  if (line.length < 2) return { channelLine, ends };
+  if (path.closed) {
+    if (connectors && !path.dot) {
+      const seam = line[0]!;
+      const last = line[line.length - 1]!;
+      // The loop may or may not repeat its first point at the end.
+      const back = Math.hypot(last[0] - seam[0], last[1] - seam[1]) < 1e-6 ? line[line.length - 2]! : last;
+      ends.push({ at: [seam[0], seam[1]], outward: unit(sub(seam, line[1]!)) });
+      ends.push({ at: [seam[0], seam[1]], outward: unit(sub(seam, back)) });
+    }
+    return { channelLine, ends };
+  }
 
   const start = line[0]!;
   const end = line[line.length - 1]!;
@@ -148,117 +171,14 @@ function prepareRun(path: HousingPath, line: readonly Vec2[], crossings: readonl
   if (dinBridge) {
     const dir = unit(sub(dinBridge, start));
     channelLine.unshift(add(dinBridge, scale(dir, 0.4)));
-  } else ends.push({ at: [start[0], start[1]], outward: dinOut });
+  }
+  if (!dinBridge || connectors) ends.push({ at: [start[0], start[1]], outward: dinOut });
   if (doutBridge) {
     const dir = unit(sub(doutBridge, end));
     channelLine.push(add(doutBridge, scale(dir, 0.4)));
-  } else ends.push({ at: [end[0], end[1]], outward: doutOut });
+  }
+  if (!doutBridge || connectors) ends.push({ at: [end[0], end[1]], outward: doutOut });
   return { channelLine, ends };
-}
-
-function nearestIndex(points: readonly Vec2[], at: { x: number; y: number }): number {
-  let best = 0;
-  let bestD = Infinity;
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i]!;
-    const d = (p[0] - at.x) ** 2 + (p[1] - at.y) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = i;
-    }
-  }
-  return best;
-}
-
-function innerDir(points: readonly Vec2[], index: number): Vec2 | null {
-  const prev = points[index - 1];
-  const next = points[index + 1];
-  const cur = points[index];
-  if (!prev || !next || !cur) return null;
-  const tin = unit(sub(cur, prev));
-  const tout = unit(sub(next, cur));
-  const cross = tin[0] * tout[1] - tin[1] * tout[0];
-  if (Math.abs(cross) < 1e-4) return null;
-  const tangent = unit(add(tin, tout));
-  const n = left(tangent);
-  return cross > 0 ? n : scale(n, -1);
-}
-
-/**
- * Widening of the channel towards the inside of curves, for the chain sagitta (SPEC §5 [H]):
- * between two hinges the stiff strip cuts the curve and its inner edge leaves the channel by
- * `sagittaMm`. Along the smoothed line the widening equals the sagitta within half a pitch of every
- * hinge and drops to zero over one pitch of ramp: no step and no closed lens on the edge.
- * Returns polygons to join to the channel, one per continuous stretch and per side.
- */
-function innerWidening(
-  path: HousingPath,
-  line: readonly Vec2[],
-  halfW: number,
-  budget: number,
-  wallMin: number,
-  pitch: number,
-  warnings: string[],
-): Vec2[][] {
-  if (line.length < 3 || budget < 0.05) return [];
-  const along: number[] = [0];
-  for (let i = 1; i < line.length; i++) along.push(along[i - 1]! + Math.hypot(line[i]![0] - line[i - 1]![0], line[i]![1] - line[i - 1]![1]));
-  const hinges: { s: number; extra: number; side: 1 | -1 }[] = [];
-  for (const hinge of path.hinges) {
-    if (hinge.sagittaMm > budget + 0.05) {
-      warnings.push(
-        `Inner wall under ${wallMin.toFixed(1)} mm: sagitta ${hinge.sagittaMm.toFixed(2)} mm, at (${hinge.x.toFixed(1)}, ${hinge.y.toFixed(1)}).`,
-      );
-    }
-    const extra = Math.min(hinge.sagittaMm, budget);
-    if (extra < 0.05) continue;
-    const index = nearestIndex(line, hinge);
-    const dir = innerDir(line, Math.min(Math.max(index, 1), line.length - 2));
-    if (!dir) continue;
-    const tangent = unit(sub(line[Math.min(index + 1, line.length - 1)]!, line[Math.max(index - 1, 0)]!));
-    const side: 1 | -1 = dir[0] * left(tangent)[0] + dir[1] * left(tangent)[1] >= 0 ? 1 : -1;
-    hinges.push({ s: along[index]!, extra, side });
-  }
-  if (hinges.length === 0) return [];
-  const flat = pitch / 2;
-  const ramp = Math.max(pitch, 1);
-  const polys: Vec2[][] = [];
-  for (const side of [1, -1] as const) {
-    const own = hinges.filter((h) => h.side === side);
-    if (own.length === 0) continue;
-    const extraAt = line.map((_, i) => {
-      let best = 0;
-      for (const h of own) {
-        const d = Math.abs(along[i]! - h.s);
-        const k = d <= flat ? 1 : d >= flat + ramp ? 0 : 1 - (d - flat) / ramp;
-        best = Math.max(best, h.extra * k);
-      }
-      return best;
-    });
-    let run: number[] = [];
-    const flush = (): void => {
-      if (run.length >= 2) {
-        const outer: Vec2[] = [];
-        const inner: Vec2[] = [];
-        for (const i of run) {
-          const prev = line[Math.max(i - 1, 0)]!;
-          const next = line[Math.min(i + 1, line.length - 1)]!;
-          const n = scale(left(unit(sub(next, prev))), side);
-          // It starts a little inside the channel, so the polygon welds without slits.
-          inner.push(add(line[i]!, scale(n, halfW - 0.3)));
-          outer.push(add(line[i]!, scale(n, halfW + extraAt[i]!)));
-        }
-        polys.push([...inner, ...outer.reverse()]);
-      }
-      run = [];
-    };
-    for (let i = 0; i < line.length; i++) {
-      if (extraAt[i]! > 0.01) run.push(i);
-      else flush();
-    }
-    flush();
-  }
-  return polys;
 }
 
 /** Thin ribbon around the polyline, then inflated with an offset. */
@@ -364,18 +284,18 @@ function openingOccupies(wasm: ManifoldToplevel, openings: readonly Vec2[][]): {
   };
 }
 
-function pocketSection(wasm: ManifoldToplevel, channel: CrossSection, joint: CornerJoint, p: Params): CrossSection {
+function pocketSection(wasm: ManifoldToplevel, channel: CrossSection, joint: CornerJoint, p: Params, keepIn?: CrossSection): CrossSection {
   const { CrossSection } = wasm;
   // With round holes the corner joint has a single one, at the vertex: the two ends are soldered there.
   const holeD = wireHoleD(p);
   if (holeD > 0) return wireHoleSection(wasm, channel, [joint.x, joint.y], holeD);
   const wide = { ...p, WIRE_SLOT_W: p.CHANNEL_W };
   const sections = joint.ends.map((end) =>
-    wireSlotSection(wasm, channel, { at: end.at, outward: end.outward }, wide),
+    wireSlotSection(wasm, channel, { at: end.at, outward: end.outward }, wide, keepIn),
   );
   let pocket = sections.length > 0 ? CrossSection.union(sections) : new CrossSection([]);
   for (const section of sections) section.delete();
-  if (pocket.toPolygons().length > 1) {
+  if (!connectorOpening(p) && pocket.toPolygons().length > 1) {
     const disk = CrossSection.circle(p.CHANNEL_W / 2, ROUND_SEGMENTS).translate([joint.x, joint.y]);
     const joined = CrossSection.union([pocket, disk]);
     pocket.delete();
@@ -432,7 +352,8 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     const outlineParts: CrossSection[] = [];
     const silhouette: Vec2[][] = [];
     const halfW = p.CHANNEL_W / 2;
-    const budget = Math.max(0, p.WALL - p.WALL_MIN);
+    const connectors = connectorOpening(p) !== null;
+    const skirtLines: Vec2[][] = [];
     for (const path of request.paths) {
       const line = path.smooth && path.smooth.length >= 2 ? path.smooth : path.points;
       if (line.length < 2) {
@@ -441,25 +362,24 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
       }
       if (path.id < firstId) firstId = path.id;
       silhouette.push(line);
-      const run = prepareRun(path, line, request.crossings, p.CROSSING_GAP);
+      const run = prepareRun(path, line, request.crossings, p.CROSSING_GAP, connectors);
+      if (!path.dot) skirtLines.push(line);
       outlineParts.push(keep(offsetCenterline(wasm, line, halfW + p.WALL)));
       channelParts.push(keep(offsetCenterline(wasm, run.channelLine, halfW)));
-      for (const poly of innerWidening(path, line, halfW, budget, p.WALL_MIN, p.HINGE_PITCH, warnings)) {
-        channelParts.push(keep(new CrossSection([poly], 'NonZero')));
-      }
       if (path.dot && line.length >= 2) {
         const inset = p.DOT_WIRE_HOLE_D / 2 + 0.35;
         for (const at of [pointAlong(line, inset), pointAlong(line, Math.max(inset, lengthOf(line) - inset))]) {
           dotWires.push({ segmentId: path.id, x: at[0], y: at[1] });
         }
       }
-      if (!path.closed && !path.dot) {
+      if (!path.dot) {
         const start = line[0]!;
-        for (const end of run.ends) {
-          const role: 'DIN' | 'DOUT' =
-            Math.hypot(end.at[0] - start[0], end.at[1] - start[1]) < 1e-4 ? 'DIN' : 'DOUT';
+        run.ends.forEach((end, k) => {
+          // On a closed loop both ends are at the seam: the first is the DIN.
+          const atStart = Math.hypot(end.at[0] - start[0], end.at[1] - start[1]) < 1e-4;
+          const role: 'DIN' | 'DOUT' = path.closed ? (k === 0 ? 'DIN' : 'DOUT') : atStart ? 'DIN' : 'DOUT';
           pendingSlots.push({ segmentId: path.id, role, end });
-        }
+        });
       }
     }
 
@@ -487,20 +407,23 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     if (channel !== clipped) clipped.delete();
     const slots: HousingSlot[] = [];
     const wide = { ...p, WIRE_SLOT_W: p.CHANNEL_W };
-    const roundD = wireHoleD(p);
+    const roundD = connectors ? 0 : wireHoleD(p);
+    // A lighter copy of the channel (20 µm) for what is offset from it: seat, skirt, connector openings.
+    const slim = keep(channel.simplify(0.02));
+    const keepIn = connectors ? keep(connectorKeepIn(slim)) : undefined;
     for (const pending of freeSlots) {
-      const section = keep(wireSlotSection(wasm, channel, pending.end, wide));
+      const section = keep(wireSlotSection(wasm, channel, pending.end, wide, keepIn));
       for (const points of contoursOf(section)) {
-        if (points.length >= 3) slots.push({ segmentId: pending.segmentId, role: pending.role, points, ...(roundD > 0 ? { d: roundD } : {}) });
+        if (points.length >= 3) slots.push({ segmentId: pending.segmentId, role: pending.role, points, ...(roundD > 0 ? { d: roundD } : {}), ...(connectors ? { connector: true as const } : {}) });
       }
     }
     const cornerPockets: HousingPocket[] = [];
     const pocketCuts: Manifold[] = [];
     for (const joint of joints) {
-      const section = keep(pocketSection(wasm, channel, joint, p));
+      const section = keep(pocketSection(wasm, channel, joint, p, keepIn));
       for (const points of contoursOf(section)) {
         if (points.length >= 3) {
-          cornerPockets.push({ x: joint.x, y: joint.y, segments: joint.segments, wireMm: 0, points, ...(roundD > 0 ? { d: roundD } : {}) });
+          cornerPockets.push({ x: joint.x, y: joint.y, segments: joint.segments, wireMm: 0, points, ...(roundD > 0 ? { d: roundD } : {}), ...(connectors ? { connector: true as const } : {}) });
         }
       }
       if (section.area() > 1e-8) {
@@ -539,7 +462,9 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     // If the first segment starts with a hole at least as large as that of the cable, the cable
     // goes through it: a second hole next to it would only make a figure-eight slot.
     const firstEnd = freeSlots.find((slot) => slot.segmentId === firstId && slot.role === 'DIN');
-    if (cableAt && firstEnd && wireHoleD(p) >= p.CABLE_HOLE_D) cableAt = wireHoleCenter(firstEnd.end, p.WIRE_SLOT_L);
+    const opening = connectorOpening(p);
+    if (cableAt && firstEnd && opening && opening.width >= p.CABLE_HOLE_D) cableAt = connectorCenter(firstEnd.end, p);
+    else if (cableAt && firstEnd && !opening && wireHoleD(p) >= p.CABLE_HOLE_D) cableAt = wireHoleCenter(firstEnd.end, p.WIRE_SLOT_L);
 
     // Small holes along the whole path. They come after the others and give way to them: they do not
     // crowd the large holes at the ends, the anchors, the cable, the crossings, or each other.
@@ -598,19 +523,26 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
       if (chamfer.height > 0 && chamfer.inner) {
         warnings.push('DIFFUSER_LEDGE ignored: the inner chamfer already widens the top of the channel.');
       } else {
-        const grown = keep(channel.offset(ledge, 'Round', 2, 32));
+        const grown = keep(slim.offset(ledge, 'Round', 2, 32));
         const margin = MIN_TOP_WALL + (chamfer.height > 0 && chamfer.outer ? chamfer.run : 0);
         const limit = keep(outline.offset(-margin, 'Round', 2, 32));
         const inside = keep(grown.intersect(limit));
-        seat = keep(inside.add(channel));
+        // Like the channel, the seat has no notch narrower than 2·WALL_MIN: where two strokes meet, the
+        // thin wedge of wall between their steps would be a spike on top of the wall and a dark slit in
+        // the diffuser. The plate goes over it; below the plate the wall is still there.
+        const smooth = closeChannel(wasm, inside, limit, 2 * p.WALL_MIN);
+        if (smooth !== inside) keep(smooth);
+        seat = keep(smooth.add(slim));
       }
     }
     const seatCut = seat !== channel ? keep(seat.extrude(p.DIFFUSER_T + 1).translate([0, 0, height - p.DIFFUSER_T])) : null;
     const anchorCuts = anchors
       .filter(() => p.ANCHOR_HOLE_D > 0)
       .map((hole) => keep(anchorHoleSolid(wasm, hole, p)));
-    const slotCuts = wireSlotCuts(wasm, channel, freeSlots.map((slot) => slot.end), wide).map((cut) => keep(cut));
-    const cable = cableAt && p.CABLE_HOLE_D > 0 ? keep(cableHoleSolid(wasm, cableAt, p)) : null;
+    const slotCuts = wireSlotCuts(wasm, channel, freeSlots.map((slot) => slot.end), wide, keepIn).map((cut) => keep(cut));
+    // Through a connector opening the cable needs no hole of its own.
+    const cableInOpening = Boolean(opening && firstEnd && opening.width >= p.CABLE_HOLE_D);
+    const cable = cableAt && p.CABLE_HOLE_D > 0 && !cableInOpening ? keep(cableHoleSolid(wasm, cableAt, p)) : null;
     const dotCuts = dotWires.map((hole) => keep(floorHole(wasm, [hole.x, hole.y], p.DOT_WIRE_HOLE_D, p.FLOOR)));
     const pathCuts = pathHoles.map((hole) => keep(floorHole(wasm, [hole.x, hole.y], hole.d, p.FLOOR)));
     const cuts = [pocket, ...(seatCut ? [seatCut] : []), ...anchorCuts, ...slotCuts, ...pocketCuts, ...dotCuts, ...pathCuts, ...(cable ? [cable] : [])];
@@ -634,7 +566,7 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     const tracked = temps.indexOf(solid);
     if (tracked >= 0) temps.splice(tracked, 1);
 
-    const diffuser = buildDiffuser(wasm, seat, p);
+    const diffuser = buildDiffuser(wasm, seat, p, { channel: slim, lines: skirtLines });
 
     return {
       solid,

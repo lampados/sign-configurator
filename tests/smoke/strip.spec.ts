@@ -21,41 +21,43 @@ test('Tech: the strip menu rewrites the measurements', async ({ page }) => {
   const figure = page.locator('#strip-figure svg');
   await expect(figure).toBeVisible();
 
-  // The 5 mm COB: smaller measurements, narrow channel, 160 LED/m off the scale → the default stays.
+  // Nothing is left of the hinges: the strip stands on the channel wall and bends on its own.
+  await expect(page.locator('input[name="tech-HINGE_PITCH"]')).toHaveCount(0);
+  await expect(page.locator('input[name="tech-HINGE_MAX_DEG"]')).toHaveCount(0);
+
+  // The 5 mm COB: a lower sign (the strip on its edge plus 3.2 mm), the same 10 mm channel, 160 LED/m
+  // off the scale → the default stays.
   await strip.selectOption('cob-5mm');
   await expect(stripW).toHaveValue('5');
   await expect(stripT).toHaveValue('2');
-  await expect(channelW).toHaveValue('5.4');
-  await expect(channelD).toHaveValue('8');
+  await expect(channelW).toHaveValue('10');
+  await expect(channelD).toHaveValue('8.2');
   await expect(figure.locator('[data-led]')).toHaveCount(11);
-  await expect(figure).toContainText('bends sideways');
+  await expect(figure).toContainText('stands on the channel wall');
 
-  // A normal WS2812B: 10 × 2, 60 LED/m, and the menu warns that it does not follow curves.
+  // A normal WS2812B: 10 × 2, 60 LED/m. No strip says it is cut on bends any more.
   await strip.selectOption('ws2812b-60');
   await expect(stripW).toHaveValue('10');
-  await expect(channelW).toHaveValue('10.4');
+  await expect(channelW).toHaveValue('10');
+  await expect(channelD).toHaveValue('13.2');
   await expect(density).toHaveValue('60');
-  await expect(strip.locator('option[value="ws2812b-60"]')).toContainText('cut over 30°');
+  await expect(strip.locator('option[value="ws2812b-60"]')).not.toContainText('cut over');
   await expect(figure.locator('[data-led]')).toHaveCount(4);
-  await expect(figure).toContainText('bends 30° per LED, cut beyond');
 
-  // On a cursive the strip is cut at every curve: the summary counts the cuts and the time.
+  // On a cursive the strip is cut only where a piece ends: the summary counts the pieces and the time.
   const status = page.locator('#preview-status');
-  await expect.poll(async () => Number(await status.getAttribute('data-cuts')), { timeout: 90_000 }).toBeGreaterThan(0);
-  const cuts = Number(await status.getAttribute('data-cuts'));
+  await expect.poll(async () => Number(await status.getAttribute('data-pieces')), { timeout: 90_000 }).toBeGreaterThan(0);
+  const pieces = Number(await status.getAttribute('data-pieces'));
+  expect(pieces).toBeLessThan(12);
   await page.locator('#open-request').click();
-  await expect(page.locator('#summary')).toContainText(`${cuts} strip cuts`);
+  await expect(page.locator('#summary')).toContainText(`${pieces} strip piece`);
   await expect(page.locator('#summary')).toContainText('Assembly');
   await page.locator('[data-tool="tech"]').click();
-
-  // The COB follows the curves: no cuts.
-  await strip.selectOption('cob-5mm');
-  await expect.poll(async () => Number(await status.getAttribute('data-cuts')), { timeout: 90_000 }).toBe(0);
 
   await page.locator('#tech-reset').click();
   await expect(strip).toHaveValue('ws2812b-144');
   await expect(stripW).toHaveValue('10');
-  await expect(channelD).toHaveValue('8');
+  await expect(channelD).toHaveValue('13.2');
 
   expectClean(track.problems);
 });

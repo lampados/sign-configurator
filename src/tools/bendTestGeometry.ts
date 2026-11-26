@@ -14,10 +14,21 @@ import type { Box, CrossSection, ErrorStatus, Manifold, ManifoldToplevel, Vec2, 
 import { COB_5MM, resolveParams, type Params, totalHeight } from '../config';
 
 /**
- * The test parts are designed for the COB strip with notches, the only one that follows curves.
- * They do not follow the configurator's default strip, which does not bend sideways.
+ * The test parts were designed for the COB strip lying on the floor, bending sideways at its notches
+ * (10 mm hinges, 40° each). They keep those measurements: the configurator has moved to the strip
+ * standing on the wall, the kit still lets both be printed and compared.
  */
-const DEFAULT_PARAMS = resolveParams({ STRIP_ID: COB_5MM.id });
+const DEFAULT_PARAMS = resolveParams({
+  STRIP_ID: COB_5MM.id,
+  CHANNEL_W: 5.4,
+  CHANNEL_DEPTH: 8,
+  HINGE_PITCH: 10,
+  HINGE_MAX_DEG: 40,
+  WIRE_SLOT_W: 5.4,
+  WIRE_HOLE_D: 8,
+  CONNECTOR_L: 0,
+  CONNECTOR_W: 0,
+});
 import { planChamfer, profiledBody, type ChamferPlan } from '../geometry/edgeProfile';
 import {
   lipChamferSolid,

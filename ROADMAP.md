@@ -26,9 +26,11 @@ Last updated: November 2026.
   joined Russian handwriting.
 - **More fonts.** Seven more are checked and waiting. A font enters only with a licence that
   allows redistribution, stated by its author.
-- **Assembly time you can trust.** Strips that do not bend sideways are cut at every bend, ten
-  minutes each. A small cursive sign can mean a cut per LED: the page should say so early and
-  suggest a bendable strip or a bigger size.
+- **Mounting without a backdrop.** Small printed heads screwed into the back of the sign: a
+  keyhole for a wall screw, a hook for an IKEA SKÅDIS pegboard, a cup for a magnet. The test kit
+  exists; the page still has to place them, for SKÅDIS on the grid of the board.
+- **Assembly time you can trust.** The strip now stands on the channel wall and is cut only where
+  a stroke ends. The minutes per piece are a first estimate, to be timed on real signs.
 - **A drawing of the channel** in Technical settings, with every parameter explained in a line.
 - **An up-to-date specification.** It is detailed and now in English, but partly out of date.
 

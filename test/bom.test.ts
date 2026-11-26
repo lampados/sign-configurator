@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { resolveParams } from '../src/config';
 import { anchorHoleCount, buildBom } from '../src/export/bom';
+import { HINGED } from './hinged';
 
 /**
  * These tests are about the bending of the strip, so they use a strip that bends: the COB.
  * The default one (WS2812B on a flexible circuit) does not curve, and would say nothing useful here.
  */
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
+const BENDABLE = resolveParams(HINGED);
 
 describe('BOM', () => {
   it('rounds down to the cut pitch and counts the LEDs', () => {

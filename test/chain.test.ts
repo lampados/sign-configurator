@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { resolveParams, rMin } from '../src/config';
 import { resampleChain, type ChainHinge } from '../src/geometry/chain';
 import type { Point } from '../src/geometry/rasterize';
+import { HINGED } from './hinged';
 
 /**
  * These tests are about the bending of the strip, so they use a strip that bends: the COB.
  * The default one (WS2812B on a flexible circuit) does not curve, and would say nothing useful here.
  */
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
+const BENDABLE = resolveParams(HINGED);
 
 const PITCH = BENDABLE.HINGE_PITCH;
 

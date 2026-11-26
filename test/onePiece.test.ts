@@ -73,8 +73,8 @@ describe('the printed part is in one piece', () => {
     }, 180_000);
   }
 
-  it('with the old slots (WIRE_HOLE_D 0) the check finds them: it does not pass by chance', async () => {
-    const result = await generateSign(order('neonderthaw', 120, { STRIP_ID: 'ws2812b-60', WIRE_HOLE_D: 0 }), readPublic);
+  it('with the old slots (no connector opening, WIRE_HOLE_D 0) the check finds them: it does not pass by chance', async () => {
+    const result = await generateSign(order('neonderthaw', 120, { STRIP_ID: 'ws2812b-60', CONNECTOR_L: 0, CONNECTOR_W: 0, WIRE_HOLE_D: 0 }), readPublic);
     expect(pieces(result.housingMesh)).toBeGreaterThan(wanted(result.outline));
   }, 180_000);
 });

@@ -1401,3 +1401,61 @@ only the test kit, `anchor-test.html` (local, like the bend test).
 - **Open**: anti-rotation of a head held by one screw;
   how the configurator picks the anchors to use and, for SKÅDIS, brings the hooks onto the grid of the
   board; a 1:1 drilling template for the wall; number of magnets from the weight of the sign; BOM and price.
+
+## 18. Strip on the channel wall (26 November 2026)
+
+**This section wins over the earlier ones wherever they disagree.** §2, §3 and §5 were written for a strip
+lying on the channel floor, bending sideways or cut at every curve; what they say about hinges as cut
+points, `sideBend`, `cutBendDeg`, the sagitta that widens the channel, round end holes and path holes
+describes the generator before this date.
+
+- **Mount.** The strip stands on its edge, glued to the **left wall** of the channel (looking from DIN to
+  DOUT), LEDs facing the opposite wall. It bends the way it rolls on its reel, so it follows every curve
+  and is **never cut to bend**: a piece ends only where a stroke ends, at a cusp or at a crossing.
+  Print tests of 22 November 2026: flat on the floor the 144 LED/m strip was too stiff and the COB did
+  not behave.
+- **Channel.** `CHANNEL_W` is `WALL_MOUNT_CHANNEL_W` (10 mm) for every strip: room for a finger and for the
+  connector opening. `CHANNEL_DEPTH = STRIP_W + STRIP_DEPTH_EXTRA` (2 mm of air + 1.2 mm of diffuser):
+  13.2 mm for a 10 mm strip, so the housing is 17.2 mm tall. The channel keeps its width on curves: the
+  inner widening for the sagitta is gone. `HINGE_PITCH` / `HINGE_MAX_DEG` only set the tightest curve
+  (`rMin`): one LED pitch, 90° for every profile.
+- **Diffuser** (`src/geometry/diffuser.ts`), to be printed white: a plate `DIFFUSER_T` thick resting on a
+  step `DIFFUSER_LEDGE` (1 mm) cut in the top of the walls, plus a **skirt** `DIFFUSER_SKIRT_T` (0.8 mm)
+  that goes down along the **right wall**, to 0.3 mm from the floor. The skirt faces the LEDs and is the
+  reflector: the housing stays in one colour. The seat has no notch narrower than 2·`WALL_MIN`. The
+  downloaded STL is turned over (`turnedOver` in `src/export/stl.ts`): plate on the bed, skirt up.
+- **Connector openings** (`src/geometry/holes.ts`). At each end of every strip piece, also next to a
+  crossing, the floor has an opening for a clip connector: `CONNECTOR_L` × `CONNECTOR_W` (16 × 6 mm closed,
+  measured) plus `CONNECTOR_CLEARANCE` (0.3 mm) per side, a rounded rectangle along the channel that
+  reaches `CONNECTOR_END_REACH` (2 mm) past the end of the centreline and stays `CONNECTOR_WALL_KEEP`
+  (1 mm) clear of the foot of the walls. A closed loop has two, end to end, at its seam. The strip may run
+  a few LEDs longer than the lit stretch and leave through the opening. The main cable leaves through the
+  first opening. `WIRE_HOLE_D` and `PATH_HOLE_D` are 0 by default; with `CONNECTOR_L` or `CONNECTOR_W` at 0
+  the round hole or the old slot come back.
+- **Backdrop** (§13). Every connector opening is repeated on the plate with its own shape (`PlateHole.points`,
+  a path in the laser SVG); two that overlap become one cut; the cable has no hole of its own there.
+- **Assembly.** `bom.assembly.stripPieces` counts the strip pieces (dots excluded); `assemblyMin` is
+  `assemblyMinutes(stripPieces + jumpers)`, the same tiers as before applied to pieces instead of cuts.
+  **To be timed on a real sign.**
+- **Preview.** The glow uses `CHANNEL_W − STRIP_T` as the distance the light travels before the diffuser.
+- **Tech tool.** "LED strip": width and thickness. "Channel": width, depth, floor, diffuser ledge and
+  skirt. "Connectors": connector length and width, end clearance. The hinge, round-hole, path-hole and
+  slot fields are gone; the depth of the channel follows the width of the strip.
+- **Test kits.** The bend test and the anchor test keep their own measurements (COB on the floor, 5.4 mm
+  channel) and still build both mounts.
+
+### 18.1 SKÅDIS: where the hooks go (plan, not built)
+
+The slots of the board are on a fixed grid (nominal: 5 × 15 mm slots, 40 mm apart in a column, columns
+20 mm apart and staggered by 20 mm; 5 mm board: **to be measured on the board**). The sign cannot choose
+where its anchors go: the board does. So:
+
+1. lay the grid over the back of the sign and try every shift of it within one cell (and the sign level);
+2. for each shift, keep the grid points where a hook fits: the insert seat under the channel floor, clear
+   of connector openings, crossings and print-bed cuts, with the fixing screw `screwZ` below the slot;
+3. score the shift: at least three points, far apart, not in a line, around the centre of mass; every
+   printed part of a split sign needs two;
+4. the housing gets insert seats **only at those points**, instead of an anchor every 70 mm, and the
+   download adds the hooks and a sheet that says which slots to use.
+
+The same choice, without the grid, serves the wall keyholes and the magnets: three or four seats per part.

@@ -43,14 +43,11 @@ export interface Bom {
 }
 
 export interface BomAssembly {
-  /**
-   * Cuts on bends of a strip that does not bend sideways: between two consecutive cut units the
-   * strip is cut and reconnected. 0 for strips that follow curves.
-   */
-  bendCuts: number;
+  /** Pieces of strip to cut, stick on the channel wall and connect. Dots do not count. */
+  stripPieces: number;
   /** Wire jumpers where two strokes are closer than the width of the strip. */
   jumpers: number;
-  /** Assembly time of cuts on bends and jumpers, minutes: `assemblyMinutes` in `src/config.ts`. */
+  /** Assembly time of strip pieces and jumpers, minutes: `assemblyMinutes` in `src/config.ts`. */
   assemblyMin: number;
   segments: number;
   /** DIN/DOUT connections to solder. Corner joints do not count. */
@@ -504,7 +501,7 @@ export function bomAssembly(
   const supply = supplyOf(volts, supplyA);
   const { box, boxWarnings, boxesThatFit: fitting } = boxOf(supply, totalLeds === 0 ? null : spec, boxId);
   return {
-    bendCuts: 0,
+    stripPieces: 0,
     jumpers: 0,
     assemblyMin: 0,
     segments: segments.length,

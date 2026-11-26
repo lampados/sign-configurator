@@ -29,10 +29,8 @@ describe('strip drawing', () => {
     expect(h).toBeCloseTo(WS2812B_60.STRIP_W + 17, 6);
   });
 
-  it('says whether the strip bends sideways or is cut', () => {
-    expect(stripSvg(WS2812B_60)).toContain('bends 30° per LED, cut beyond');
-    expect(stripSvg(WS2812B_144)).toContain('bends 30° per LED, cut beyond');
-    expect(stripSvg(COB_5MM)).toContain('bends sideways');
+  it('says where the strip goes; only the COB has notches', () => {
+    for (const strip of [WS2812B_60, WS2812B_144, COB_5MM]) expect(stripSvg(strip)).toContain('stands on the channel wall');
     expect(stripSvg(COB_5MM)).toContain('strip-notch');
     expect(stripSvg(WS2812B_60)).not.toContain('strip-notch');
   });

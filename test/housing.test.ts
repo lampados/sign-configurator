@@ -4,7 +4,6 @@ import type { Manifold, Vec2 } from 'manifold-3d';
 import { resolveParams, totalHeight } from '../src/config';
 import { anchorHoleCount } from '../src/export/bom';
 import { toDxf } from '../src/export/dxf';
-import { resampleChain } from '../src/geometry/chain';
 import { anchorHolesAlong, placeAnchorHoles } from '../src/geometry/holes';
 import { buildHousing, type HousingPath } from '../src/geometry/housing';
 import { getManifold } from '../src/geometry/manifold';
@@ -19,10 +18,14 @@ const readPublic: FontBytesReader = async (file) => {
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 };
 
-// Cusps with a pocket apply to a strip that follows curves: the COB.
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
-// Long pitch (60 LED/m): it is the one that gives a measurable sagitta on the test arcs.
-const P = resolveParams({ STRIP_ID: 'ws2812b-60' });
+// The openings the housing can still make without a connector size: round holes at the ends and along the
+// path, or the old slots. The tests below that are about them switch the connector opening off.
+const NO_CONNECTOR = { CONNECTOR_L: 0, CONNECTOR_W: 0, WIRE_HOLE_D: 8, PATH_HOLE_D: 4, DIFFUSER_LEDGE: 0, DIFFUSER_SKIRT_T: 0 };
+// A strip that takes at most 40° per hinge: a 90° cusp splits it in two.
+const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm', HINGE_PITCH: 10, HINGE_MAX_DEG: 40, CHANNEL_W: 5.4, ...NO_CONNECTOR });
+const P = resolveParams({ STRIP_ID: 'ws2812b-60', ...NO_CONNECTOR });
+/** What a customer gets: connector openings, diffuser on its step with the skirt. */
+const NOW = resolveParams({});
 
 function line(length: number, id: number, origin: Vec2 = [0, 0]): HousingPath {
   return {
@@ -290,28 +293,15 @@ describe('housing', () => {
     }
   });
 
-  it("on an arc the channel is CHANNEL_W plus the sagitta wide", async () => {
+  it('on an arc the channel keeps its width: the strip follows the wall', async () => {
     const pts: Vec2[] = [];
     for (let i = 0; i <= 180; i++) {
       const a = (i * Math.PI) / 180;
       pts.push([40 * Math.cos(a), 40 * Math.sin(a)]);
     }
-    const chain = resampleChain(pts, {
-      hingePitch: P.HINGE_PITCH,
-      hingeMaxDeg: P.HINGE_MAX_DEG,
-      channelW: P.CHANNEL_W,
-      closed: false,
-    });
-    const mid = Math.floor(chain.points.length / 2);
-    const at = chain.points[mid]!;
-    const wide = chain.hinges[mid - 1]!.channelWMm;
-    expect(wide).toBeGreaterThan(P.CHANNEL_W + 0.2);
-    const inward: Vec2 = [-at[0] / 40, -at[1] / 40];
-    const probe: Vec2 = [at[0] + inward[0] * (P.CHANNEL_W / 2 + 0.05), at[1] + inward[1] * (P.CHANNEL_W / 2 + 0.05)];
-
     const wasm = await getManifold();
     const built = buildHousing(wasm, {
-      paths: [{ id: 1, points: chain.points, closed: false, lengthMm: chain.lengthMm, hinges: chain.hinges }],
+      paths: [{ id: 1, points: pts, closed: false, lengthMm: Math.PI * 40, hinges: [] }],
       crossings: [],
       unlit: [],
       params: P,
@@ -319,7 +309,11 @@ describe('housing', () => {
     try {
       expect(built.solid.status()).toBe('NoError');
       const z = P.FLOOR + P.CHANNEL_DEPTH / 2;
-      expect(await sliceArea(built.solid, z, probe, 0.04)).toBeLessThan(1e-6);
+      // At the top of the arc, (0, 40): void up to half the width on both sides, wall just beyond.
+      for (const side of [-1, 1]) {
+        expect(await sliceArea(built.solid, z, [0, 40 + side * (P.CHANNEL_W / 2 - 0.2)], 0.04)).toBeLessThan(1e-6);
+        expect(await sliceArea(built.solid, z, [0, 40 + side * (P.CHANNEL_W / 2 + 0.2)], 0.04)).toBeGreaterThan(0.005);
+      }
     } finally {
       built.solid.delete();
       built.diffuser.delete();
@@ -332,7 +326,7 @@ describe('housing', () => {
       paths: [line(80, 1)],
       crossings: [],
       unlit: [],
-      params: resolveParams({ ANCHOR_BOSS: true }),
+      params: resolveParams({ ANCHOR_BOSS: true, ...NO_CONNECTOR }),
     });
     try {
       expect(built.solid.status()).toBe('NoError');
@@ -340,6 +334,96 @@ describe('housing', () => {
       expect(await sliceArea(built.solid, -P.ANCHOR_BOSS_H + 1, [16, 0])).toBeLessThan(1e-6);
       expect(await sliceArea(built.solid, -1, [16, 0])).toBeGreaterThan(0.01);
       expect(await sliceArea(built.solid, 1, [16, 0])).toBeGreaterThan(0.01);
+    } finally {
+      built.solid.delete();
+      built.diffuser.delete();
+    }
+  });
+});
+
+describe('connector openings and skirt', () => {
+  it('straight: an opening for the connector at each end, along the channel, clear of the walls', async () => {
+    const wasm = await getManifold();
+    const built = buildHousing(wasm, { paths: [line(120, 1)], crossings: [], unlit: [], params: NOW });
+    try {
+      expect(built.solid.status()).toBe('NoError');
+      expect(built.solid.decompose()).toHaveLength(1);
+      expect(built.holes.wireSlots.map((s) => [s.role, s.connector])).toEqual([['DIN', true], ['DOUT', true]]);
+      expect(built.holes.pathHoles).toEqual([]);
+      // 16 × 6 mm connector plus 0.3 mm of air per side, lying along the channel.
+      const dout = built.holes.wireSlots.find((slot) => slot.role === 'DOUT')!;
+      const xs = dout.points.map((q) => q[0]);
+      const ys = dout.points.map((q) => q[1]);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(16.6, 1);
+      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(6.6, 1);
+      // It goes 2 mm past the end of the centreline, into the rounded end.
+      expect(Math.max(...xs)).toBeCloseTo(122, 1);
+      const floorZ = NOW.FLOOR / 2;
+      expect(await sliceArea(built.solid, floorZ, [112, 0])).toBeLessThan(1e-6);
+      // Floor is left at the sides, under the foot of the walls, and past the opening on both sides.
+      expect(await sliceArea(built.solid, floorZ, [112, 4.2])).toBeGreaterThan(0.01);
+      expect(await sliceArea(built.solid, floorZ, [112, -4.2])).toBeGreaterThan(0.01);
+      expect(await sliceArea(built.solid, floorZ, [123.5, 0])).toBeGreaterThan(0.01);
+      expect(await sliceArea(built.solid, floorZ, [104, 0])).toBeGreaterThan(0.01);
+      // The cable leaves through the first opening: no hole of its own.
+      expect(built.holes.cable!.x).toBeCloseTo(16.6 / 2 - 2, 1);
+      expect(await sliceArea(built.solid, floorZ, [0, 0])).toBeLessThan(1e-6);
+      // The anchors keep away from the openings.
+      for (const anchor of built.holes.anchors) {
+        expect(anchor.x).toBeGreaterThan(14.6 + 5);
+        expect(anchor.x).toBeLessThan(120 - 14.6 - 5);
+      }
+    } finally {
+      built.solid.delete();
+      built.diffuser.delete();
+    }
+  });
+
+  it('a closed loop has two openings end to end at its seam', async () => {
+    const wasm = await getManifold();
+    const ring: Vec2[] = [];
+    for (let i = 0; i < 120; i++) ring.push([40 * Math.cos((i * Math.PI) / 60), 40 * Math.sin((i * Math.PI) / 60)]);
+    const built = buildHousing(wasm, {
+      paths: [{ id: 1, points: ring, closed: true, lengthMm: 2 * Math.PI * 40, hinges: [] }],
+      crossings: [],
+      unlit: [],
+      params: NOW,
+    });
+    try {
+      expect(built.solid.status()).toBe('NoError');
+      expect(built.solid.decompose()).toHaveLength(1);
+      expect(built.holes.wireSlots.map((s) => s.role).sort()).toEqual(['DIN', 'DOUT']);
+      // One on each side of the seam, at (40, 0).
+      const ys = built.holes.wireSlots.map((slot) => slot.points.reduce((sum, q) => sum + q[1], 0) / slot.points.length);
+      expect(Math.min(...ys)).toBeLessThan(-3);
+      expect(Math.max(...ys)).toBeGreaterThan(3);
+    } finally {
+      built.solid.delete();
+      built.diffuser.delete();
+    }
+  });
+
+  it('the diffuser rests on the step and its skirt goes down along the right wall only', async () => {
+    const wasm = await getManifold();
+    const built = buildHousing(wasm, { paths: [line(120, 1)], crossings: [], unlit: [], params: NOW });
+    try {
+      expect(built.diffuser.status()).toBe('NoError');
+      expect(built.diffuser.decompose()).toHaveLength(1);
+      const top = totalHeight(NOW);
+      const box = built.diffuser.boundingBox();
+      expect(box.max[2]).toBeCloseTo(top, 3);
+      // The skirt stops 0.3 mm above the floor.
+      expect(box.min[2]).toBeCloseTo(NOW.FLOOR + 0.3, 3);
+      // The plate is wider than the channel: it sits on the 1 mm step.
+      expect(box.max[1] - box.min[1]).toBeCloseTo(NOW.CHANNEL_W + 2 * NOW.DIFFUSER_LEDGE - 2 * NOW.DIFFUSER_CLEARANCE, 1);
+      // Travelling along +x the right wall is at y = −5: the skirt is there, not on the left.
+      const mid = NOW.FLOOR + NOW.CHANNEL_DEPTH / 2;
+      expect(await sliceArea(built.diffuser, mid, [60, -(NOW.CHANNEL_W / 2 - 0.5)])).toBeGreaterThan(0.01);
+      expect(await sliceArea(built.diffuser, mid, [60, NOW.CHANNEL_W / 2 - 0.5])).toBeLessThan(1e-6);
+      expect(await sliceArea(built.diffuser, mid, [60, 0])).toBeLessThan(1e-6);
+      // The step is cut in the housing: just outside the channel, at the height of the plate, there is no wall.
+      expect(await sliceArea(built.solid, top - NOW.DIFFUSER_T / 2, [60, NOW.CHANNEL_W / 2 + 0.5])).toBeLessThan(1e-6);
+      expect(await sliceArea(built.solid, mid, [60, NOW.CHANNEL_W / 2 + 0.5])).toBeGreaterThan(0.01);
     } finally {
       built.solid.delete();
       built.diffuser.delete();
@@ -379,39 +463,6 @@ describe('corner pocket', () => {
       });
       expect(dxf).toContain('CORNER_POCKETS');
       expect(dxf).toContain('LWPOLYLINE');
-    } finally {
-      built.solid.delete();
-      built.diffuser.delete();
-    }
-  });
-});
-
-describe('inner wall', () => {
-  it('a sagitta beyond WALL − WALL_MIN warns with the position', async () => {
-    const pts: Vec2[] = [];
-    for (let i = 0; i <= 180; i++) {
-      const a = (i * Math.PI) / 180;
-      pts.push([10 * Math.cos(a), 10 * Math.sin(a)]);
-    }
-    const chain = resampleChain(pts, {
-      hingePitch: P.HINGE_PITCH,
-      hingeMaxDeg: P.HINGE_MAX_DEG,
-      channelW: P.CHANNEL_W,
-      closed: false,
-    });
-    const wasm = await getManifold();
-    const built = buildHousing(wasm, {
-      paths: [{ id: 1, points: chain.points, smooth: pts, closed: false, lengthMm: chain.lengthMm, hinges: chain.hinges }],
-      crossings: [],
-      unlit: [],
-      params: P,
-    });
-    try {
-      expect(built.solid.status()).toBe('NoError');
-      const warning = built.warnings.find((line) => line.startsWith('Inner wall under'));
-      expect(warning).toBeTruthy();
-      expect(warning).toContain(P.WALL_MIN.toFixed(1));
-      expect(warning).toMatch(/at \(-?\d+\.\d, -?\d+\.\d\)/);
     } finally {
       built.solid.delete();
       built.diffuser.delete();

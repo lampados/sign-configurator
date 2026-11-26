@@ -31,8 +31,8 @@ const HOLES = 15 + 2;
 const COB = {
   STRIP_W: COB_5MM.STRIP_W,
   STRIP_T: COB_5MM.STRIP_T,
-  CHANNEL_W: COB_5MM.CHANNEL_W,
-  WIRE_SLOT_W: COB_5MM.CHANNEL_W,
+  CHANNEL_W: 5.4,
+  WIRE_SLOT_W: 5.4,
   CHANNEL_DEPTH: 8,
 };
 const P = resolveBendTestParams(COB);

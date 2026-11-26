@@ -255,16 +255,15 @@ export const S = {
     /** A joint falls on a channel: there the strip must be cut and resoldered. */
     printJoins: (joins: number) => `${joins} join${joins === 1 ? '' : 's'} across a lit channel`,
     assembly: 'Assembly',
-    /** Cuts on bends and assembly time: "31 strip cuts · 5 h 10 min". */
-    assemblyValue: (cuts: number, minutes: number, jumpers = 0) => {
+    /** Strip pieces and assembly time: "6 strip pieces · 54 min". */
+    assemblyValue: (pieces: number, minutes: number, jumpers = 0) => {
       const h = Math.floor(minutes / 60);
       const m = minutes % 60;
       const time = h > 0 ? (m > 0 ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
-      const parts = [`${cuts} strip cut${cuts === 1 ? '' : 's'}`];
+      const parts = [`${pieces} strip piece${pieces === 1 ? '' : 's'}`];
       if (jumpers > 0) parts.push(`${jumpers} jumper${jumpers === 1 ? '' : 's'}`);
       return `${parts.join(' · ')} · ${time}`;
     },
-    assemblyNone: 'No strip cuts at bends',
     color: 'Color',
     effect: 'Effect',
     diffuser: 'Diffuser',
@@ -292,11 +291,11 @@ export function customerMessage(warning: string): string | null {
   const rules: [RegExp, (m: RegExpMatchArray) => string][] = [
     [/curve too tight/, () => 'Some curves are too tight for the LED strip: make the sign bigger or choose a strip with more LEDs per metre.'],
     [/under the cut pitch/, () => 'A stroke is too short for the LED strip: make the sign bigger or choose a strip with more LEDs per metre.'],
-    [/^Outlines merging/, () => 'Some strokes are very close and share a channel. Where two strips cannot sit side by side, one is cut and bridged with a jumper: see Assembly. A bigger sign or a thinner strip avoids it.'],
+    [/^Outlines merging/, () => 'Some strokes are very close and share a channel. Where two strips cannot both fit, one is cut and bridged with a jumper: see Assembly. A bigger sign avoids it.'],
     [/^Character .* missing from /, () => 'This font lacks some of these letters, so they were left out: pick another one under Font.'],
     [/^Low-resolution image/, () => 'Low-resolution image for this size: upload a larger one.'],
-    [/^Channel \S+ mm wide/, () => 'The channel is narrower than the LED strip: widen it under Tech.'],
-    [/^Channel \S+ mm deep/, () => 'The channel is shallower than the LED strip: deepen it under Tech.'],
+    [/^Channel \S+ mm wide/, () => 'The channel is too narrow for the LED strip: widen it under Tech.'],
+    [/^Channel \S+ mm deep/, () => 'The channel is too shallow for the LED strip standing on its wall: deepen it under Tech.'],
     [/uneven stroke/, () => 'Uneven stroke: try the Outline trace.'],
     [/^Dot too small|^Dot not lit/, () => 'The dot is too small to light at this size.'],
     [/^Dash outside/, () => 'The dash does not fit inside the dot.'],

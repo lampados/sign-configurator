@@ -1,18 +1,77 @@
 // Anchor, wire and cable holes (SPEC §5 "Holes").
-// The wires leave through a round hole (WIRE_HOLE_D) at each end of a segment, halfway along the last
-// WIRE_SLOT_L: it sits inside the channel, so the floor stays under the walls and the part is in one piece.
-// With WIRE_HOLE_D 0 the slot of before comes back: it takes the last WIRE_SLOT_L of the segment and the
+// At each end of a strip piece the floor has an opening for a clip connector (CONNECTOR_L × CONNECTOR_W):
+// a rounded rectangle along the channel, clear of the foot of the walls, so the part is in one piece.
+// Without a connector size, a round hole (WIRE_HOLE_D) halfway along the last WIRE_SLOT_L.
+// With WIRE_HOLE_D 0 too, the slot of before comes back: it takes the last WIRE_SLOT_L of the segment and the
 // rounded end, same shape as the floor, through, with a 45° chamfer on the lip.
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4, Vec2 } from 'manifold-3d';
-import type { Params } from '../config';
+import { CONNECTOR_CLEARANCE, CONNECTOR_END_REACH, CONNECTOR_WALL_KEEP, type Params } from '../config';
 import { HOLE_CLEARANCE_MM, anchorStations } from '../export/bom';
 
 export type WireSlotParams = Pick<
   Params,
   'CHANNEL_W' | 'WIRE_SLOT_W' | 'WIRE_SLOT_L' | 'FLOOR' | 'SLOT_LIP_CHAMFER'
-> & { WIRE_HOLE_D?: number };
+> & { WIRE_HOLE_D?: number; CONNECTOR_L?: number; CONNECTOR_W?: number };
 
 const WIRE_HOLE_SEGMENTS = 32;
+
+/** Size of the connector opening, clearance included; null if the connector has no size. */
+export function connectorOpening(p: { CONNECTOR_L?: number; CONNECTOR_W?: number }): { length: number; width: number } | null {
+  const l = p.CONNECTOR_L ?? 0;
+  const w = p.CONNECTOR_W ?? 0;
+  if (!(l > 0) || !(w > 0)) return null;
+  return { length: l + 2 * CONNECTOR_CLEARANCE, width: w + 2 * CONNECTOR_CLEARANCE };
+}
+
+/** How far the connector opening goes past the end of the centreline: never out of the rounded end. */
+function connectorReach(p: { CHANNEL_W: number }): number {
+  return Math.max(0, Math.min(CONNECTOR_END_REACH, p.CHANNEL_W / 2 - CONNECTOR_WALL_KEEP - 0.5));
+}
+
+/** Centre of the connector opening of an end. */
+export function connectorCenter(end: SlotEnd, p: { CHANNEL_W: number; CONNECTOR_L?: number; CONNECTOR_W?: number }): Vec2 {
+  const size = connectorOpening(p);
+  if (!size) return end.at;
+  return add(end.at, scale(end.outward, connectorReach(p) - size.length / 2));
+}
+
+/**
+ * Connector opening of an end: a rounded rectangle along the channel, from `connectorReach` past the end
+ * of the centreline back towards the segment. Clipped `CONNECTOR_WALL_KEEP` inside the channel: on a
+ * curved end the opening gives way, the foot of the walls does not. `inner` is that clip
+ * (`connectorKeepIn`), when the caller already has it: with many ends it is computed once.
+ */
+export function connectorSlotSection(
+  wasm: ManifoldToplevel,
+  channel: CrossSection,
+  end: SlotEnd,
+  p: { CHANNEL_W: number; CONNECTOR_L?: number; CONNECTOR_W?: number },
+  inner?: CrossSection,
+): CrossSection {
+  const { CrossSection } = wasm;
+  const size = connectorOpening(p);
+  if (!size) return new CrossSection([]);
+  const corner = Math.min(1, size.width / 4);
+  const far = add(end.at, scale(end.outward, connectorReach(p) - corner));
+  const near = add(end.at, scale(end.outward, connectorReach(p) - size.length + corner));
+  const side = scale(left(end.outward), size.width / 2 - corner);
+  const core = new CrossSection(
+    [[add(far, side), add(near, side), add(near, scale(side, -1)), add(far, scale(side, -1))]],
+    'NonZero',
+  );
+  const rounded = core.offset(corner, 'Round', 2, WIRE_HOLE_SEGMENTS);
+  const clip = inner ?? connectorKeepIn(channel);
+  const slot = rounded.intersect(clip);
+  core.delete();
+  rounded.delete();
+  if (clip !== inner) clip.delete();
+  return slot;
+}
+
+/** The part of the channel floor a connector opening may take: `CONNECTOR_WALL_KEEP` in from the walls. */
+export function connectorKeepIn(channel: CrossSection): CrossSection {
+  return channel.offset(-CONNECTOR_WALL_KEEP, 'Round', 2, WIRE_HOLE_SEGMENTS);
+}
 
 /** Diameter of the round wire hole: 0 if the slot is used. Never wider than the channel. */
 export function wireHoleD(p: { WIRE_HOLE_D?: number; CHANNEL_W: number }): number {
@@ -72,9 +131,12 @@ export function wireSlotSection(
   wasm: ManifoldToplevel,
   channel: CrossSection,
   end: SlotEnd,
-  p: Pick<WireSlotParams, 'CHANNEL_W' | 'WIRE_SLOT_W' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'>,
+  p: Pick<WireSlotParams, 'CHANNEL_W' | 'WIRE_SLOT_W' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D' | 'CONNECTOR_L' | 'CONNECTOR_W'>,
+  /** `connectorKeepIn(channel)`, if the caller has it. */
+  keepIn?: CrossSection,
 ): CrossSection {
   const { CrossSection } = wasm;
+  if (connectorOpening(p)) return connectorSlotSection(wasm, channel, end, p, keepIn);
   const holeD = wireHoleD(p);
   if (holeD > 0) return wireHoleSection(wasm, channel, wireHoleCenter(end, p.WIRE_SLOT_L), holeD);
   const lip = slotLip(end, p.WIRE_SLOT_L);
@@ -99,8 +161,8 @@ export function wireSlotSection(
  * rim of the floor: the through hole in plan stays the outline of the slot.
  */
 export function lipChamferSolid(wasm: ManifoldToplevel, end: SlotEnd, p: WireSlotParams): Manifold | null {
-  // With the round hole the strip does not go down from the floor: there is no lip to chamfer.
-  if (wireHoleD(p) > 0) return null;
+  // With the connector opening or the round hole the strip does not go down from the floor: no lip to chamfer.
+  if (connectorOpening(p) || wireHoleD(p) > 0) return null;
   const size = Math.min(Math.max(p.SLOT_LIP_CHAMFER, 0), p.FLOOR);
   if (size < 1e-6) return null;
   const { CrossSection } = wasm;
@@ -294,10 +356,11 @@ export function wireSlotCuts(
   channel: CrossSection,
   ends: readonly SlotEnd[],
   p: WireSlotParams,
+  keepIn?: CrossSection,
 ): Manifold[] {
   const cuts: Manifold[] = [];
   for (const end of ends) {
-    const section = wireSlotSection(wasm, channel, end, p);
+    const section = wireSlotSection(wasm, channel, end, p, keepIn);
     if (section.area() > 1e-8) {
       const extruded = section.extrude(p.FLOOR + 2);
       const hole = extruded.translate([0, 0, -1]);

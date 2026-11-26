@@ -256,12 +256,23 @@ describe('backdrop', () => {
 
   it('under a real sign the backdrop has a hole for every hole of the housing', async () => {
     const result = await generateSign(order(choice({ shape: 'rect', marginMm: 20 })), readPublic);
-    expect(result.pathHoles.length).toBeGreaterThan(20);
-    const openings = result.slots.length + result.pockets.length + result.pathHoles.length;
-    // Dots have two holes each; the cable counts among the wire passages and is one of the ends.
-    const dots = result.bom.plate!.wireHoles - openings;
-    expect(dots).toBeGreaterThanOrEqual(0);
-    expect(dots % 2).toBe(0);
+    expect(result.pathHoles).toEqual([]);
+    const holes = result.plate!.holes;
+    // Every connector opening of the housing is repeated on the plate with its shape; two that overlap are one cut.
+    const shaped = holes.filter((hole) => hole.points);
+    expect(result.slots.every((slot) => slot.connector)).toBe(true);
+    expect(shaped.length).toBeGreaterThan(0);
+    expect(shaped.length).toBeLessThanOrEqual(result.slots.length + result.pockets.length);
+    for (const hole of shaped) expect(hole.kind).toBe('wire');
+    // The cable leaves through the first opening: no round hole of its own.
+    expect(holes.filter((hole) => hole.kind === 'cable')).toEqual([]);
+    // Dots keep their two small round holes each.
+    const round = holes.filter((hole) => hole.kind === 'wire' && !hole.points);
+    expect(round.length % 2).toBe(0);
+    // In the laser file the openings are paths, the other holes circles.
+    const svg = plateToSvg(result.plate!);
+    expect(svg.match(/<path [^>]*data-kind="wire"/g)).toHaveLength(shaped.length);
+    expect(svg.match(/<circle /g)).toHaveLength(holes.length - shaped.length);
   }, 180_000);
 
   it('survives the shared link', () => {

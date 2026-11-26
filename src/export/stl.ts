@@ -57,6 +57,24 @@ export function meshToStl(mesh: StlMesh, header = 'sign-configurator binary STL,
   return buffer;
 }
 
+/**
+ * The mesh turned over for printing: half a turn about X, then up so its lowest point is at Z = 0. The
+ * diffuser prints this way, plate on the bed and skirt up, without supports. A rotation, not a mirror:
+ * the part is the same and the triangles keep their winding.
+ */
+export function turnedOver(mesh: StlMesh): StlMesh {
+  const { numProp } = mesh;
+  const v = new Float32Array(mesh.vertProperties);
+  let top = -Infinity;
+  for (let i = 2; i < v.length; i += numProp) top = Math.max(top, v[i]!);
+  if (!Number.isFinite(top)) return mesh;
+  for (let i = 0; i < v.length; i += numProp) {
+    v[i + 1] = -v[i + 1]!;
+    v[i + 2] = top - v[i + 2]!;
+  }
+  return { numProp, vertProperties: v, triVerts: mesh.triVerts };
+}
+
 /** Binary STL straight from a Manifold (it does not free it: it stays the caller's). */
 export function manifoldToStl(manifold: Manifold, header?: string): ArrayBuffer {
   return meshToStl(manifold.getMesh(), header);

@@ -3,12 +3,13 @@ import { resolveParams, rMin } from '../src/config';
 import type { GraphEdge, GraphNode } from '../src/geometry/graph';
 import type { Point } from '../src/geometry/rasterize';
 import { segmentGraph } from '../src/geometry/segment';
+import { HINGED } from './hinged';
 
 /**
  * These tests are about the bending of the strip, so they use a strip that bends: the COB.
  * The default one (WS2812B on a flexible circuit) does not curve, and would say nothing useful here.
  */
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
+const BENDABLE = resolveParams(HINGED);
 
 const gap = BENDABLE.CROSSING_GAP;
 

@@ -52,8 +52,8 @@ export function stripSvg(strip: StripProfile): string {
       parts.push(`<rect class="strip-pad" x="${n(x + 0.15)}" y="${n(y)}" width="${n(padW)}" height="${n(padH)}"/>`);
     }
     parts.push(`<line class="strip-cut" data-cut x1="${n(x)}" y1="${n(y0 - 1.5)}" x2="${n(x)}" y2="${n(y0 + w + 1.5)}"/>`);
-    // Notches on the edges: that is where the strip bends sideways.
-    if (strip.sideBend) {
+    // The COB has notches on the edges at every cut point.
+    if (strip.cob) {
       const d = Math.min(1, w / 5);
       parts.push(`<path class="strip-notch" d="M${n(x - d)} ${n(y0)}L${n(x)} ${n(y0 + d)}L${n(x + d)} ${n(y0)}Z"/>`);
       parts.push(`<path class="strip-notch" d="M${n(x - d)} ${n(y0 + w)}L${n(x)} ${n(y0 + w - d)}L${n(x + d)} ${n(y0 + w)}Z"/>`);
@@ -62,7 +62,7 @@ export function stripSvg(strip: StripProfile): string {
 
   // LEDs: the COB is a continuous band of phosphor over the chips, the others have one 5050 LED per pitch.
   const led = Math.min(5, w * 0.8, ledPitch * 0.6);
-  if (strip.sideBend) {
+  if (strip.cob) {
     parts.push(`<rect class="strip-phosphor" x="${n(x0)}" y="${n(y0 + w * 0.25)}" width="${n(len)}" height="${n(w * 0.5)}" rx="${n(w * 0.25)}"/>`);
     for (let i = 0; i < stats.leds; i += 1) {
       const cx = x0 + ledPitch / 2 + i * ledPitch;
@@ -88,7 +88,7 @@ export function stripSvg(strip: StripProfile): string {
     parts.push(`<text class="strip-label" x="${n((xa + xb) / 2)}" y="${n(yd - 1.5)}" text-anchor="middle">${n(strip.CUT_PITCH)}</text>`);
   }
   const caption = `${strip.LED_PER_M} LED/m · ${n(strip.STRIP_W)} × ${n(strip.STRIP_T)} mm · cut every ${n(strip.CUT_PITCH)} mm`;
-  parts.push(`<text class="strip-label" x="${n(x0)}" y="${n(y0 + w + 6.5)}">${strip.sideBend ? 'bends sideways' : `bends ${strip.cutBendDeg}° per LED, cut beyond`}</text>`);
+  parts.push(`<text class="strip-label" x="${n(x0)}" y="${n(y0 + w + 6.5)}">stands on the channel wall</text>`);
 
   const width = PAD_LEFT + len + PAD_RIGHT;
   const height = PAD_TOP + w + PAD_BOTTOM;

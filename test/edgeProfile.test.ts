@@ -14,7 +14,21 @@ import {
  * These tests are about the bending of the strip, so they use a strip that bends: the COB.
  * The default one (WS2812B on a flexible circuit) does not curve, and would say nothing useful here.
  */
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
+// The geometry the references below were taken on: the COB on the floor, round end holes, no step.
+const BENDABLE = resolveParams({
+  STRIP_ID: 'cob-5mm',
+  CHANNEL_W: 5.4,
+  CHANNEL_DEPTH: 8,
+  HINGE_PITCH: 10,
+  HINGE_MAX_DEG: 40,
+  WIRE_SLOT_W: 5.4,
+  CONNECTOR_L: 0,
+  CONNECTOR_W: 0,
+  WIRE_HOLE_D: 8,
+  PATH_HOLE_D: 4,
+  DIFFUSER_LEDGE: 0,
+  DIFFUSER_SKIRT_T: 0,
+});
 
 const PROFILES: EdgeProfile[] = ['square', 'outer', 'inner', 'both'];
 const KINDS = ['arcs', 'corners'] as const;
@@ -27,7 +41,7 @@ const SQUARE_BASELINE: Record<'arcs' | 'corners', { volume: number; tris: number
 
 const base: EdgeProfileParams = BENDABLE;
 /** The test parts are designed for the 5 mm COB. */
-const COB = { STRIP_W: COB_5MM.STRIP_W, STRIP_T: COB_5MM.STRIP_T, CHANNEL_W: COB_5MM.CHANNEL_W, WIRE_SLOT_W: COB_5MM.CHANNEL_W, CHANNEL_DEPTH: 8 };
+const COB = { STRIP_W: COB_5MM.STRIP_W, STRIP_T: COB_5MM.STRIP_T, CHANNEL_W: 5.4, WIRE_SLOT_W: 5.4, CHANNEL_DEPTH: 8 };
 const plan = (o: Partial<EdgeProfileParams>) => planChamfer({ ...base, ...o });
 
 function perimeter(cs: CrossSection): number {

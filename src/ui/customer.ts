@@ -1,13 +1,13 @@
 // Customer: the sign full screen, the tools in a sheet (SPEC §12.2).
 import './customer.css';
-import { CHANNEL_CLEARANCE, controllerOf, SHOP, SUPPORT_URL, shopCartUrl, DEFAULT_STRIP, CUSTOMER_STL_DOWNLOAD, DEFAULT_PARAMS, STATS_MIN_SHOWN, GENERATOR_VERSION, LED_AIR, ORDER_SCHEMA_VERSION, resolveParams, stripProfileOf, type Params } from '../config';
+import { controllerOf, SHOP, SUPPORT_URL, shopCartUrl, DEFAULT_STRIP, CUSTOMER_STL_DOWNLOAD, DEFAULT_PARAMS, STATS_MIN_SHOWN, GENERATOR_VERSION, STRIP_DEPTH_EXTRA, ORDER_SCHEMA_VERSION, resolveParams, stripProfileOf, type Params } from '../config';
 import { statsLine } from '../api/statsStore';
 import { MARGIN, PRICING_VERSION } from '../pricing';
 import { quoteSign, type SignQuote } from '../order/quote';
 import type { StoredQuote } from '../api/designStore';
 import { DEFAULT_COLOR, decodeShare, encodeShare } from '../order/share';
 import type { RasterImageSource, SvgImageSource } from '../order/schema';
-import { meshToStl } from '../export/stl';
+import { meshToStl, turnedOver } from '../export/stl';
 import type { EditSegment } from '../editor/paths';
 import { scalePaths } from '../editor/paths';
 import type { PathEditor } from '../editor/editor';
@@ -45,7 +45,7 @@ import { PLATE_CORNER_R_MAX, PLATE_CORNER_R_MIN, PLATE_MARGIN_MAX, PLATE_MARGIN_
 import { SIZES } from './sizes';
 import { PLUGS, plugOf } from './plugs';
 import { stripSvg } from './stripSvg';
-import { DEFAULT_LED_DENSITY, LED_DENSITIES, EDGE_PROFILES, SLOT_ONLY_FIELDS, slotFieldsShown, TECH_FIELDS, TECH_FOCUS, TECH_GROUPS, ledDensityOptions, voltageOptions, controllerOptions, boxOptions, stripOptions, techFieldInvalid, techParams, type TechFocus, type TechNumericKey } from './techParams';
+import { DEFAULT_LED_DENSITY, LED_DENSITIES, EDGE_PROFILES, TECH_FIELDS, TECH_FOCUS, TECH_GROUPS, ledDensityOptions, voltageOptions, controllerOptions, boxOptions, stripOptions, techFieldInvalid, techParams, type TechFocus, type TechNumericKey } from './techParams';
 import { mountSignScene, type PreviewEffect, type PreviewMode, type SignMarker } from '../viewer/scene';
 import { nextScaleReference, parseScaleReference, type ScaleReference } from '../viewer/scaleArt';
 import { nextWallStyle, parseWallStyle, type WallStyle } from '../viewer/wallStyles';
@@ -450,8 +450,8 @@ let lastSize: { w: number; h: number } | null = null;
 let lastParts = 1;
 /** Joints that fall on a lit channel: there the strip must be interrupted and resoldered. */
 let lastJoins = 0;
-/** Cuts on bends and assembly minutes of the last sign (strips that do not bend sideways). */
-let lastAssembly = { cuts: 0, minutes: 0, jumpers: 0 };
+/** Strip pieces, jumpers and assembly minutes of the last sign. */
+let lastAssembly = { pieces: 0, minutes: 0, jumpers: 0 };
 /** Line-by-line price of the last generated sign; null until there is one, or without LEDs. */
 let lastQuote: SignQuote | null = null;
 /** Very close strokes: it does not block sending, but the customer reads it in the summary. */
@@ -708,7 +708,7 @@ function detailRows(): [string, string][] {
           ].join(' · ')
         : t.printOne,
     ],
-    [t.assembly, lastAssembly.cuts + lastAssembly.jumpers > 0 ? t.assemblyValue(lastAssembly.cuts, lastAssembly.minutes, lastAssembly.jumpers) : t.assemblyNone],
+    [t.assembly, t.assemblyValue(lastAssembly.pieces, lastAssembly.minutes, lastAssembly.jumpers)],
     ...(closeNote ? [[t.warning, closeNote] as [string, string]] : []),
     [t.color, color.value],
     [t.effect, (EFFECTS.find(([value]) => value === effect?.value) ?? EFFECTS[0]!)[2]],
@@ -827,7 +827,7 @@ function quotePayload(): StoredQuote | null {
     controller: `${controller.name} (${controller.model})`,
     strip: t.detail.strip(stripProfileOf(params.STRIP_ID).name, quote.stripM.toFixed(2)),
     print: t.detail.print(lastParts),
-    segments: S.summary.assemblyValue(lastAssembly.cuts, lastAssembly.minutes, lastAssembly.jumpers),
+    segments: S.summary.assemblyValue(lastAssembly.pieces, lastAssembly.minutes, lastAssembly.jumpers),
     supply: supply ? supply.model : '',
     box: box ? `${box.brand} ${box.model}` : '',
     plate: plate ? `${PLATE_MATERIALS[plate.material].label}${lastSize ? ` · ${overallLabel(lastSize)}` : ''}` : '',
@@ -1075,7 +1075,7 @@ function showTechFocus(): void {
   stage.dataset.focus = focus ?? '';
 }
 
-/** The wire holes of the housing, as rings for the preview: the ends of the strip pieces and the path holes. */
+/** The openings in the channel floor, as rings for the preview: the connector openings at the ends of the strip pieces. */
 function holeMarkers(
   result: {
     slots: readonly { points: readonly (readonly [number, number])[]; d?: number }[];
@@ -1450,7 +1450,8 @@ async function showSign(): Promise<void> {
     if (downloadButton && result.housingMesh) {
       readyStl = {
         housing: meshToStl(result.housingMesh, 'housing'),
-        diffuser: meshToStl(result.diffuserMesh, 'diffuser'),
+        // Turned over: the diffuser prints with the plate on the bed and the skirt up.
+        diffuser: meshToStl(turnedOver(result.diffuserMesh), 'diffuser'),
         label,
         heightMm,
         diffuserOn: withDiffuser,
@@ -1461,7 +1462,7 @@ async function showSign(): Promise<void> {
         parts: result.split
           ? {
               housing: result.split.housing.map((mesh) => meshToStl(mesh, 'housing')),
-              diffuser: result.split.diffuser.map((mesh) => meshToStl(mesh, 'diffuser')),
+              diffuser: result.split.diffuser.map((mesh) => meshToStl(turnedOver(mesh), 'diffuser')),
             }
           : null,
       };
@@ -1510,14 +1511,14 @@ async function showSign(): Promise<void> {
     scene.setColor(color.value);
     lastParts = result.split ? result.split.housing.length : 1;
     lastJoins = result.split ? result.split.onChannel : 0;
-    lastAssembly = { cuts: result.bom.assembly.bendCuts, minutes: result.bom.assembly.assemblyMin, jumpers: result.bom.assembly.jumpers };
+    lastAssembly = { pieces: result.bom.assembly.stripPieces, minutes: result.bom.assembly.assemblyMin, jumpers: result.bom.assembly.jumpers };
     const priced = resolveParams(order.params);
     lastQuote =
       result.lightPoints.length > 0
         ? quoteSign({ bom: result.bom, widthMm: outlineSize(result.outline)?.w ?? 0, stripId: priced.STRIP_ID, controllerId: priced.CONTROLLER_ID })
         : null;
     closeNote = customerMessage(result.warnings.find((warning) => warning.startsWith('Outlines merging')) ?? '') ?? '';
-    status.dataset.cuts = String(lastAssembly.cuts);
+    status.dataset.pieces = String(lastAssembly.pieces);
     showSize(result.plate ? { w: result.plate.widthMm, h: result.plate.heightMm } : outlineSize(result.outline));
     showSupply(result.bom);
     status.dataset.generation = String(Number(status.dataset.generation ?? '0') + 1);
@@ -1651,15 +1652,12 @@ wallInput.addEventListener('change', () => {
 });
 
 /**
- * Fields that follow each other (SPEC §3): the channel is the strip plus the tolerance, the depth is the
- * thickness of the strip plus the air above the LEDs, the slot is as wide as the channel. The downstream field
- * follows only while it still holds what it would be given: as soon as it is changed by hand, it stays put.
- * Order matters: this way a change to the strip reaches the slot.
+ * Fields that follow each other (SPEC §3): the strip stands on the channel wall, so the depth of the
+ * channel is the width of the strip plus the air above it and the diffuser. The downstream field follows
+ * only while it still holds what it would be given: as soon as it is changed by hand, it stays put.
  */
 const TECH_LINKS: readonly { from: TechNumericKey; to: TechNumericKey; add: number }[] = [
-  { from: 'STRIP_W', to: 'CHANNEL_W', add: CHANNEL_CLEARANCE },
-  { from: 'STRIP_T', to: 'CHANNEL_DEPTH', add: LED_AIR },
-  { from: 'CHANNEL_W', to: 'WIRE_SLOT_W', add: 0 },
+  { from: 'STRIP_W', to: 'CHANNEL_DEPTH', add: STRIP_DEPTH_EXTRA },
 ];
 
 const round3 = (value: number): number => Math.round(value * 1000) / 1000;
@@ -1674,16 +1672,8 @@ function rememberTechLinks(): void {
 }
 rememberTechLinks();
 
-/** With a round end hole the fields of the old slot are hidden: they keep their value. */
-function syncSlotFields(): void {
-  const shown = slotFieldsShown(techNumberInputs.get('WIRE_HOLE_D')!.value);
-  for (const key of SLOT_ONLY_FIELDS) techNumberInputs.get(key)!.closest<HTMLElement>('.tech-field')!.hidden = !shown;
-}
-syncSlotFields();
-
 function onTechChange(): void {
-  // `lastTech` stays at the previous values for the whole pass: this way the channel just moved by the
-  // strip also counts as changed for the next link, and the slot follows it.
+  // `lastTech` stays at the previous values for the whole pass.
   for (const link of TECH_LINKS) {
     const from = techNumberInputs.get(link.from)!;
     const to = techNumberInputs.get(link.to)!;
@@ -1699,7 +1689,6 @@ function onTechChange(): void {
     const input = techNumberInputs.get(field.key)!;
     input.setAttribute('aria-invalid', techFieldInvalid(field, input.value) ? 'true' : 'false');
   }
-  syncSlotFields();
   invalidateStl();
   schedule();
 }
@@ -1717,10 +1706,7 @@ techStripInput.addEventListener('change', () => {
   techNumberInputs.get('STRIP_W')!.value = String(profile.STRIP_W);
   techNumberInputs.get('STRIP_T')!.value = String(profile.STRIP_T);
   techNumberInputs.get('CHANNEL_W')!.value = String(profile.CHANNEL_W);
-  techNumberInputs.get('CHANNEL_DEPTH')!.value = String(round3(profile.STRIP_T + LED_AIR));
-  techNumberInputs.get('WIRE_SLOT_W')!.value = String(profile.CHANNEL_W);
-  techNumberInputs.get('HINGE_PITCH')!.value = String(profile.HINGE_PITCH);
-  techNumberInputs.get('HINGE_MAX_DEG')!.value = String(profile.HINGE_MAX_DEG);
+  techNumberInputs.get('CHANNEL_DEPTH')!.value = String(round3(profile.STRIP_W + STRIP_DEPTH_EXTRA));
   techDensityInput.value = String(LED_DENSITIES.includes(profile.LED_PER_M) ? profile.LED_PER_M : DEFAULT_LED_DENSITY);
   rememberTechLinks();
   onTechChange();
@@ -2074,7 +2060,6 @@ function applyOrder(order: SignOrderV4): void {
     input.value = String(params[field.key] ?? DEFAULT_PARAMS[field.key]);
     input.setAttribute('aria-invalid', techFieldInvalid(field, input.value) ? 'true' : 'false');
   }
-  syncSlotFields();
   rememberTechLinks();
   setSelect(techProfileInput, params.EDGE_PROFILE ?? DEFAULT_PARAMS.EDGE_PROFILE, DEFAULT_PARAMS.EDGE_PROFILE);
   const density = params.LED_PER_M ?? DEFAULT_PARAMS.LED_PER_M;

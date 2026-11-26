@@ -24,9 +24,12 @@ export interface LightChain {
 /** A dot carries a single LED, in the centre, whatever its length (SPEC §5, I_DOT_MODE "dot"). */
 export const DOT_LED_COUNT = 1;
 
-/** Distance between the face of the LED and the diffuser: channel depth minus strip thickness. */
-export function ledToDiffuserMm(params: Pick<Params, 'CHANNEL_DEPTH' | 'STRIP_T'>): number {
-  return Math.max(0.4, params.CHANNEL_DEPTH - params.STRIP_T);
+/**
+ * How far the light of an LED travels before the diffuser: the strip stands on a wall, the light crosses
+ * the channel to the skirt on the opposite wall and comes up. Channel width minus strip thickness.
+ */
+export function ledToDiffuserMm(params: Pick<Params, 'CHANNEL_W' | 'STRIP_T'>): number {
+  return Math.max(0.4, params.CHANNEL_W - params.STRIP_T);
 }
 
 const lengthOf = (points: readonly Point[]): number => {

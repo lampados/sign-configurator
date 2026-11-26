@@ -3,8 +3,8 @@ import { resolveParams } from '../src/config';
 import { liveCheck } from '../src/editor/liveCheck';
 import type { Point } from '../src/geometry/rasterize';
 
-// Live validation talks about curves: a strip that curves is needed.
-const params = resolveParams({ WALL: 2.2, STRIP_ID: 'cob-5mm' });
+// A strip with a wide minimum radius (10 mm hinges, 40° each: 14.6 mm), to have curves that block.
+const params = resolveParams({ WALL: 2.2, STRIP_ID: 'cob-5mm', HINGE_PITCH: 10, HINGE_MAX_DEG: 40, CHANNEL_W: 5.4 });
 
 function arc(radius: number): Point[] {
   const points: Point[] = [];

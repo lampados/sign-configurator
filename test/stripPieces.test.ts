@@ -27,8 +27,8 @@ function order(params: SignOrderV4['params'], fontId = 'sacramento', text = 'Cia
   };
 }
 
-describe('cuts on bends and assembly time', () => {
-  it('the first 5 cuts count 10 minutes each, the following ones 4', () => {
+describe('strip pieces and assembly time', () => {
+  it('the first 5 pieces count 10 minutes each, the following ones 4', () => {
     expect([ASSEMBLY_MIN_PER_CUT, ASSEMBLY_FULL_CUTS, ASSEMBLY_MIN_PER_EXTRA_CUT]).toEqual([10, 5, 4]);
     expect(assemblyMinutes(0)).toBe(0);
     expect(assemblyMinutes(1)).toBe(10);
@@ -38,28 +38,21 @@ describe('cuts on bends and assembly time', () => {
     expect(assemblyMinutes(-3)).toBe(0);
   });
 
-  it('the WS2812B 60 LED/m on a cursive is cut: cuts and jumpers count the tiered minutes', async () => {
+  it('on a cursive the strip is cut only where a piece ends: pieces and jumpers count the tiered minutes', async () => {
     const result = await generateSign(order({ STRIP_ID: 'ws2812b-60' }), readPublic);
-    const { bendCuts, assemblyMin } = result.bom.assembly;
-    // Threshold of 30° per joint: the cuts in the tight curls stay, not one per LED.
-    expect(bendCuts).toBeGreaterThan(0);
-    expect(bendCuts).toBeLessThan(result.bom.assembly.totalLeds / 2);
-    // Cuts on bends and jumpers count the same.
-    expect(assemblyMin).toBe(assemblyMinutes(bendCuts + result.bom.assembly.jumpers));
-    expect(result.bom.assembly.jumpers).toBeGreaterThan(0);
-    // Cutting is allowed: the curve is no longer an error of the strip.
-    expect(result.warnings.join('\n')).not.toMatch(/does not bend sideways/);
+    const { stripPieces, jumpers, assemblyMin, totalLeds } = result.bom.assembly;
+    expect(stripPieces).toBeGreaterThan(0);
+    // A handful of pieces, not one per curl.
+    expect(stripPieces).toBeLessThan(12);
+    expect(stripPieces).toBeLessThan(totalLeds / 2);
+    expect(assemblyMin).toBe(assemblyMinutes(stripPieces + jumpers));
+    expect(jumpers).toBeGreaterThan(0);
   }, 120_000);
 
-  it('the COB follows the curves: no cuts', async () => {
-    const result = await generateSign(order({ STRIP_ID: 'cob-5mm' }), readPublic);
-    expect(result.bom.assembly.bendCuts).toBe(0);
-    expect(result.bom.assembly.assemblyMin).toBe(0);
-  }, 120_000);
-
-  it('more LEDs per metre, shorter pieces, more cuts', async () => {
-    const coarse = await generateSign(order({ STRIP_ID: 'ws2812b-30' }), readPublic);
+  it('a denser strip is not cut more: the pieces are those of the strokes', async () => {
+    const coarse = await generateSign(order({ STRIP_ID: 'ws2812b-60' }), readPublic);
     const fine = await generateSign(order({ STRIP_ID: 'ws2812b-144' }), readPublic);
-    expect(fine.bom.assembly.bendCuts).toBeGreaterThan(coarse.bom.assembly.bendCuts);
+    expect(Math.abs(fine.bom.assembly.stripPieces - coarse.bom.assembly.stripPieces)).toBeLessThanOrEqual(2);
+    expect(fine.bom.assembly.stripPieces).toBeLessThan(12);
   }, 240_000);
 });

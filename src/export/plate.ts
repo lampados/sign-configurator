@@ -29,7 +29,11 @@ export function plateToSvg(plate: Pick<PlateModel, 'outline' | 'holes' | 'choice
   const material = PLATE_MATERIALS[plate.choice.material];
 
   const holes = plate.holes
-    .map((hole) => `    <circle cx="${num(X(hole.x))}" cy="${num(Y(hole.y))}" r="${num(hole.d / 2)}" data-kind="${hole.kind}"/>`)
+    .map((hole) =>
+      hole.points
+        ? `    <path d="M ${hole.points.map((p) => `${num(X(p[0]))} ${num(Y(p[1]))}`).join(' L ')} Z" data-kind="${hole.kind}"/>`
+        : `    <circle cx="${num(X(hole.x))}" cy="${num(Y(hole.y))}" r="${num(hole.d / 2)}" data-kind="${hole.kind}"/>`,
+    )
     .join('\n');
   const outline = plate.outline
     .map((poly) => `    <path d="M ${poly.map((p) => `${num(X(p[0]))} ${num(Y(p[1]))}`).join(' L ')} Z"/>`)

@@ -9,12 +9,13 @@ import { rasterize } from '../src/geometry/rasterize';
 import { sourceFromPaths } from '../src/geometry/segment';
 import { buildStrip } from '../src/geometry/strip';
 import { pairTubes } from '../src/geometry/tubePairing';
+import { HINGED } from './hinged';
 
 /**
  * These tests are about the bending of the strip, so they use a strip that bends: the COB.
  * The default one (WS2812B on a flexible circuit) does not curve, and would say nothing useful here.
  */
-const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm' });
+const BENDABLE = resolveParams(HINGED);
 
 const readPublic: FontBytesReader = async (file) => {
   const b = await readFile(`public/${file}`);

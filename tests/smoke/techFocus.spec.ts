@@ -18,8 +18,8 @@ test('Tech: pointing at a parameter highlights its element in the preview', asyn
   await expect(stage).toHaveAttribute('data-focus', 'channelDepth');
   await page.locator('input[name="tech-FLOOR"]').hover();
   await expect(stage).toHaveAttribute('data-focus', 'floor');
-  await page.locator('input[name="tech-PATH_HOLE_D"]').hover();
-  await expect(stage).toHaveAttribute('data-focus', 'pathHoles');
+  await page.locator('input[name="tech-CONNECTOR_L"]').hover();
+  await expect(stage).toHaveAttribute('data-focus', 'endHoles');
   await page.mouse.move(300, 300);
   await expect(stage).toHaveAttribute('data-focus', '');
 
@@ -33,15 +33,13 @@ test('Tech: pointing at a parameter highlights its element in the preview', asyn
   await page.locator('select[name="tech-STRIP_V"]').hover();
   await expect(stage).toHaveAttribute('data-focus', '');
 
-  // With the round end hole the fields of the old slot are hidden; they come back with the hole at 0.
-  const slotW = page.locator('input[name="tech-WIRE_SLOT_W"]');
-  const lip = page.locator('input[name="tech-SLOT_LIP_CHAMFER"]');
-  await expect(slotW).toBeHidden();
-  await expect(lip).toBeHidden();
+  // The fields of the round holes and of the old slot are gone; the connector has its two measurements.
+  for (const gone of ['WIRE_SLOT_W', 'SLOT_LIP_CHAMFER', 'WIRE_HOLE_D', 'PATH_HOLE_D', 'PATH_HOLE_PITCH']) {
+    await expect(page.locator(`input[name="tech-${gone}"]`)).toHaveCount(0);
+  }
+  await expect(page.locator('input[name="tech-CONNECTOR_L"]')).toHaveValue('16');
+  await expect(page.locator('input[name="tech-CONNECTOR_W"]')).toHaveValue('6');
   await expect(page.locator('input[name="tech-WIRE_SLOT_L"]')).toBeVisible();
-  await page.locator('input[name="tech-WIRE_HOLE_D"]').fill('0');
-  await expect(slotW).toBeVisible();
-  await expect(lip).toBeVisible();
 
   expectClean(track.problems);
 });
