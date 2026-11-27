@@ -8,6 +8,7 @@ import { CONNECTOR_WALL_KEEP, totalHeight, type Params } from '../config';
 import type { ChainPath } from './chain';
 import { buildDiffuser } from './diffuser';
 import { MIN_TOP_WALL, planChamfer, profiledBody } from './edgeProfile';
+import { lightSection } from './lighten';
 import { MOUNT_MIN_PER_PART, pickMountPoints, type MountLine } from './mountGrid';
 import {
   anchorBossSolid,
@@ -55,6 +56,8 @@ function ringContains(ring: readonly Vec2[], at: Vec2): boolean {
   return inside;
 }
 
+/** How far outline, channel and seat may move when they are lightened before being extruded, mm. */
+const SECTION_TOLERANCE = 0.02;
 const RIBBON_HALF = 0.05;
 const ROUND_SEGMENTS = 32;
 /** Floor left between a path hole and any other hole, mm. */
@@ -451,17 +454,20 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     const rawChannel = channelUnion.simplify(0.001);
     if (rawChannel !== channelUnion) channelUnion.delete();
     const outlineUnion = outlineParts.length > 0 ? CrossSection.union(outlineParts) : new CrossSection([]);
-    const outline = keep(outlineUnion.simplify(0.001));
-    if (outline !== outlineUnion) outlineUnion.delete();
+    // 20 µm: far below what a printer shows, and it more than halves the triangles of the part.
+    const outline = keep(lightSection(wasm, outlineUnion, SECTION_TOLERANCE));
+    outlineUnion.delete();
     const clipped = rawChannel.intersect(outline);
     if (rawChannel !== clipped) rawChannel.delete();
-    const channel = keep(closeChannel(wasm, clipped, outline, 2 * p.WALL_MIN));
-    if (channel !== clipped) clipped.delete();
+    const closedChannel = closeChannel(wasm, clipped, outline, 2 * p.WALL_MIN);
+    if (closedChannel !== clipped) clipped.delete();
+    const channel = keep(lightSection(wasm, closedChannel, SECTION_TOLERANCE));
+    closedChannel.delete();
     const slots: HousingSlot[] = [];
     const wide = { ...p, WIRE_SLOT_W: p.CHANNEL_W };
     const roundD = connectors ? 0 : wireHoleD(p);
-    // A lighter copy of the channel (20 µm) for what is offset from it: seat, skirt, connector openings.
-    const slim = keep(channel.simplify(0.02));
+    // The channel is already light (SECTION_TOLERANCE): seat, skirt and connector openings start from it.
+    const slim = channel;
     const keepIn = connectors ? keep(connectorKeepIn(slim)) : undefined;
     for (const pending of freeSlots) {
       const section = keep(wireSlotSection(wasm, channel, pending.end, wide, keepIn));
@@ -637,7 +643,8 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
         // the diffuser. The plate goes over it; below the plate the wall is still there.
         const smooth = closeChannel(wasm, inside, limit, 2 * p.WALL_MIN);
         if (smooth !== inside) keep(smooth);
-        seat = keep(smooth.add(slim));
+        const joined = keep(smooth.add(slim));
+        seat = keep(lightSection(wasm, joined, SECTION_TOLERANCE));
       }
     }
     const seatCut = seat !== channel ? keep(seat.extrude(p.DIFFUSER_T + 1).translate([0, 0, height - p.DIFFUSER_T])) : null;

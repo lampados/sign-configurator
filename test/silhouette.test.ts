@@ -120,7 +120,17 @@ async function expectSilhouette(housing: HousingModel, lines: readonly Vec2[][],
     want.delete();
     expected.delete();
     expect(hausdorff(gotPolys, wantPolys)).toBeLessThanOrEqual(0.1);
-    expect(sym).toBeLessThanOrEqual(0.1);
+    // The outline is lightened within 20 µm before it is extruded (`SECTION_TOLERANCE`): the area between
+    // the two shapes is at most a band that wide along the whole perimeter.
+    let around = 0;
+    for (const poly of wantPolys) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i]!;
+        const b = poly[(i + 1) % poly.length]!;
+        around += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+    }
+    expect(sym).toBeLessThanOrEqual(0.1 + 0.02 * around);
   } finally {
     projected.delete();
     for (const part of parts) part.delete();

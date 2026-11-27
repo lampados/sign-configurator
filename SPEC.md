@@ -1446,6 +1446,10 @@ describes the generator before this date.
 - **Tech tool.** "LED strip": width and thickness. "Channel": width, depth, floor, diffuser ledge and
   skirt. "Connectors": connector length and width, end clearance. The hinge, round-hole, path-hole and
   slot fields are gone; the depth of the channel follows the width of the strip.
+- **Lighter meshes.** Outline, channel, seat and the sections of the diffuser are lightened within 20 µm
+  before they are extruded (`lightSection` in `src/geometry/lighten.ts`, Douglas–Peucker: the error does
+  not add up along an arc, as it does with `CrossSection.simplify`). Housing and diffuser have less than
+  half the triangles and the generation of "Ciao Torino" takes about 40 % less.
 - **Test kits.** The bend test and the anchor test keep their own measurements (COB on the floor, 5.4 mm
   channel) and still build both mounts.
 

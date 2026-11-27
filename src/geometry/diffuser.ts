@@ -5,8 +5,11 @@
 // LEDs towards the skirt, which printed white is the reflector.
 import type { CrossSection, Manifold, ManifoldToplevel, Vec2 } from 'manifold-3d';
 import { totalHeight, type Params } from '../config';
+import { lightSection, thinLine } from './lighten';
 
 const ROUND_SEGMENTS = 32;
+/** How far a lightened section may move from the original, mm. */
+const LIGHT_MM = 0.02;
 /** The skirt stops this much above the floor: the plate rests on the step, not on the skirt. */
 export const SKIRT_FLOOR_GAP = 0.3;
 /** The right-side band reaches this far past the wall, mm: it takes the whole skirt, not the next channel. */
@@ -72,39 +75,6 @@ export function rightSidePolygons(line: readonly Vec2[], reach: number): Vec2[][
   return polys;
 }
 
-/** Fewer points on the same line, within `tolerance` mm (Douglas–Peucker). */
-function thinned(line: readonly Vec2[], tolerance: number): Vec2[] {
-  if (line.length <= 2) return [...line];
-  const keepPoint = new Uint8Array(line.length);
-  keepPoint[0] = 1;
-  keepPoint[line.length - 1] = 1;
-  const stack: [number, number][] = [[0, line.length - 1]];
-  while (stack.length > 0) {
-    const [from, to] = stack.pop()!;
-    const a = line[from]!;
-    const b = line[to]!;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    let worst = -1;
-    let far = tolerance;
-    for (let i = from + 1; i < to; i++) {
-      const q = line[i]!;
-      const d =
-        len < 1e-9
-          ? Math.hypot(q[0] - a[0], q[1] - a[1])
-          : Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / len;
-      if (d > far) {
-        far = d;
-        worst = i;
-      }
-    }
-    if (worst >= 0) {
-      keepPoint[worst] = 1;
-      stack.push([from, worst], [worst, to]);
-    }
-  }
-  return line.filter((_, i) => keepPoint[i] === 1);
-}
-
 /** The skirt in plan: the band `thickness` wide along the walls of `inner`, on the right of the lines. */
 function skirtBand(
   wasm: ManifoldToplevel,
@@ -117,11 +87,13 @@ function skirtBand(
   const core = inner.offset(-thickness, 'Round', 2, ROUND_SEGMENTS);
   const ring = inner.subtract(core);
   core.delete();
-  const polys = lines.flatMap((line) => rightSidePolygons(thinned(line, 0.02), reach));
+  const polys = lines.flatMap((line) => rightSidePolygons(thinLine(line, LIGHT_MM), reach));
   const side = new CrossSection(polys, 'Positive');
-  const band = ring.intersect(side);
+  const cut = ring.intersect(side);
   ring.delete();
   side.delete();
+  const band = lightSection(wasm, cut, LIGHT_MM);
+  cut.delete();
   return band;
 }
 
@@ -136,11 +108,14 @@ export function buildDiffuser(
   const { Manifold } = wasm;
   const thickness = Math.max(p.DIFFUSER_T, 0);
   if (thickness <= 0) return Manifold.cube([0, 0, 0]);
-  const section = diffuserSection(channel, p.DIFFUSER_CLEARANCE);
+  const shrunk = diffuserSection(channel, p.DIFFUSER_CLEARANCE);
+  // 20 µm lighter: the offset leaves many more points than the plate needs.
+  const section = lightSection(wasm, shrunk, LIGHT_MM);
+  if (shrunk !== channel) shrunk.delete();
   const flat = section.extrude(thickness);
   const plate = flat.translate([0, 0, totalHeight(p) - thickness]);
   if (plate !== flat) flat.delete();
-  if (section !== channel) section.delete();
+  section.delete();
 
   const skirtT = Math.max(p.DIFFUSER_SKIRT_T ?? 0, 0);
   const skirtH = p.CHANNEL_DEPTH - thickness - SKIRT_FLOOR_GAP;
