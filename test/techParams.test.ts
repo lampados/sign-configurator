@@ -122,8 +122,8 @@ describe('strip model', () => {
     expect(p.CHANNEL_W).toBe(10);
     expect(p.CHANNEL_DEPTH).toBe(13.2);
     expect(p.LED_PER_M).toBe(60);
-    // It bends between one LED and the next.
-    expect(p.HINGE_MAX_DEG).toBe(90);
+    // No bend limit on the channel wall.
+    expect(p.HINGE_MAX_DEG).toBe(180);
     expect(p.MIN_LETTER_H).toBeLessThan(30);
     expect(resolveParams({ STRIP_ID: 'ws2812b-60', CHANNEL_W: 12 }).CHANNEL_W).toBe(12);
     // An unknown strip falls back to the default instead of leaving random measurements.

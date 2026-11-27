@@ -2,7 +2,7 @@
 // The minimum height is the highest among curves, short segments and merging outlines.
 // Cusps stay, and with CUSP_MODE "split" the segment is cut there.
 
-import { rMin, type Params } from '../config';
+import { loopMinRadius, rMin, type Params } from '../config';
 import { buildBom, bomPiece, type Bom } from '../export/bom';
 import { resampleChain, type ChainPath } from './chain';
 import type { GraphEdge, GraphNode } from './graph';
@@ -638,7 +638,7 @@ function classify(pieces: readonly Piece[], notices: readonly SegmentNotice[], p
 }
 
 function compute(source: SegmentSource, params: Params, heightMm: number): Computed {
-  const segmented = segmentGraph(source, { crossingGap: params.CROSSING_GAP, rMin: rMin(params) });
+  const segmented = segmentGraph(source, { crossingGap: params.CROSSING_GAP, rMin: loopMinRadius(params) });
   const minOpen = params.CUT_PITCH + 2 * params.WIRE_SLOT_L;
   const base: Piece[] = joinShort(
     segmented.segments.map((seg) => ({
@@ -731,7 +731,7 @@ function compute(source: SegmentSource, params: Params, heightMm: number): Compu
 
 function hasShort(source: SegmentSource, params: Params, heightMm: number, atHeight: number): boolean {
   const scaled = heightMm === atHeight ? source : scaleSource(source, heightMm / atHeight);
-  const segmented = segmentGraph(scaled, { crossingGap: params.CROSSING_GAP, rMin: rMin(params) });
+  const segmented = segmentGraph(scaled, { crossingGap: params.CROSSING_GAP, rMin: loopMinRadius(params) });
   return segmented.segments.some((seg) => seg.lengthMm < params.CUT_PITCH - 1e-6);
 }
 

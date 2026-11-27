@@ -290,6 +290,18 @@ export function wallMountDepth(stripW: number): number {
   return Math.round((stripW + STRIP_DEPTH_EXTRA) * 100) / 100;
 }
 
+/**
+ * Standing on the channel wall the strip runs along the surface and takes any curve and any corner of a
+ * sign (Davide, 27 November 2026, on a printed spiral and on tight letters): nothing is cut, so there is
+ * no angle beyond which a curve is "too tight" or a corner is a cusp that splits the piece. Every strip
+ * has this as its `HINGE_MAX_DEG`, which no hinge exceeds.
+ *
+ * The whole machinery of bend limits is still there, shelved: chains, hinges, curve / cusp errors, cusp
+ * splitting, minimum height. A design with a lower `HINGE_MAX_DEG` (and its `HINGE_PITCH`) in its
+ * parameters switches it back on, for a strip that does have a limit.
+ */
+export const NO_BEND_LIMIT_DEG = 180;
+
 /** Air around the closed connector in its opening, per side, mm. */
 export const CONNECTOR_CLEARANCE = 0.3;
 /** How far the connector opening goes past the end of the centreline, into the rounded end, mm. */
@@ -328,10 +340,9 @@ function ws2812b(ledPerM: number, ip: 'IP20' | 'IP65', thickness: number, width 
     STRIP_W: width,
     STRIP_T: thickness,
     CHANNEL_W: WALL_MOUNT_CHANNEL_W,
-    // The strip bends between one LED and the next: one "hinge" per LED, up to 90°. It sets the
-    // tightest curve the sign can have (`rMin`).
+    // No bend limit: see NO_BEND_LIMIT_DEG.
     HINGE_PITCH: Math.round((1000 / ledPerM) * 100) / 100,
-    HINGE_MAX_DEG: 90,
+    HINGE_MAX_DEG: NO_BEND_LIMIT_DEG,
     CUT_PITCH: Math.round((1000 / ledPerM) * 100) / 100,
     LED_PER_M: ledPerM,
     cob: false,
@@ -361,9 +372,8 @@ export const COB_5MM: StripProfile = Object.freeze({
   STRIP_W: 5.0,
   STRIP_T: 2.0,
   CHANNEL_W: WALL_MOUNT_CHANNEL_W,
-  // One chip every 6.25 mm: on the wall it bends between them like the others.
   HINGE_PITCH: 6.25,
-  HINGE_MAX_DEG: 90,
+  HINGE_MAX_DEG: NO_BEND_LIMIT_DEG,
   CUT_PITCH: 10.0,
   LED_PER_M: 160,
   cob: true,
@@ -613,6 +623,15 @@ export function resolveParams(overrides: Partial<Params> = {}): Params {
 export function rMin(p: Pick<StripProfile, 'HINGE_PITCH' | 'HINGE_MAX_DEG'>): number {
   const halfRad = (p.HINGE_MAX_DEG * Math.PI) / 360;
   return p.HINGE_PITCH / (2 * Math.sin(halfRad));
+}
+
+/**
+ * Smallest closed loop that is still a loop: under this radius of the centreline the channel, half
+ * `CHANNEL_W` wide on each side, fills the whole loop and leaves no island in the middle, so the loop is
+ * a dot (`I_DOT_MODE`). With a bend limit switched on, a loop the strip cannot follow is a dot too.
+ */
+export function loopMinRadius(p: Pick<Params, 'CHANNEL_W' | 'HINGE_PITCH' | 'HINGE_MAX_DEG'>): number {
+  return Math.max(rMin(p), p.CHANNEL_W / 2);
 }
 
 /** Minimum letter height derived from the profile: diameter of the tightest bend. */

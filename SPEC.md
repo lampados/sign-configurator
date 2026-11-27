@@ -1416,9 +1416,15 @@ describes the generator before this date.
   not behave.
 - **Channel.** `CHANNEL_W` is `WALL_MOUNT_CHANNEL_W` (10 mm) for every strip: room for a finger and for the
   connector opening. `CHANNEL_DEPTH = STRIP_W + STRIP_DEPTH_EXTRA` (2 mm of air + 1.2 mm of diffuser):
-  13.2 mm for a 10 mm strip, so the housing is 17.2 mm tall. The channel keeps its width on curves: the
-  inner widening for the sagitta is gone. `HINGE_PITCH` / `HINGE_MAX_DEG` only set the tightest curve
-  (`rMin`): one LED pitch, 90° for every profile.
+  13.2 mm for a 10 mm strip. The channel keeps its width on curves: the inner widening for the sagitta
+  is gone.
+- **No bend limit** (27 November 2026). The strip runs along the wall and takes any curve and any corner:
+  every profile has `HINGE_MAX_DEG` = `NO_BEND_LIMIT_DEG` (180), which no hinge exceeds. So no
+  "curve too tight", no cusp, no piece split at a cusp, no minimum height from the curves. That machinery
+  (§5 "Curves, cusps and dots", live validation of the editor) is **shelved, not removed**: a design whose
+  parameters carry a lower `HINGE_MAX_DEG` and its `HINGE_PITCH` switches it back on. A closed loop is a
+  dot when its radius is under `loopMinRadius`: half the channel width, where the channel leaves no island.
+  What still blocks sending: a piece shorter than one cut unit, and strokes that merge.
 - **Diffuser** (`src/geometry/diffuser.ts`), to be printed white: a plate `DIFFUSER_T` thick resting on a
   step `DIFFUSER_LEDGE` (1 mm) cut in the top of the walls, plus a **skirt** `DIFFUSER_SKIRT_T` (0.8 mm)
   that goes down along the **right wall**, to 0.3 mm from the floor. The skirt faces the LEDs and is the

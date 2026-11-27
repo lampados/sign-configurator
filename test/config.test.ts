@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PARAMS,
   DEFAULT_STRIP,
+  NO_BEND_LIMIT_DEG,
   STRIP_DEPTH_EXTRA,
   WALL_MOUNT_CHANNEL_W,
   wallMountDepth,
@@ -21,12 +22,14 @@ describe('config', () => {
     expect(rMin({ HINGE_PITCH: 10, HINGE_MAX_DEG: 40 })).toBeCloseTo(14.62, 2);
   });
 
-  it('on the wall every strip bends between one LED and the next, up to 90°', () => {
-    for (const strip of STRIP_PROFILES) expect(strip.HINGE_MAX_DEG, strip.id).toBe(90);
+  it('on the wall no strip has a bend limit: no curve is too tight, no corner is a cusp', () => {
+    expect(NO_BEND_LIMIT_DEG).toBe(180);
+    for (const strip of STRIP_PROFILES) expect(strip.HINGE_MAX_DEG, strip.id).toBe(NO_BEND_LIMIT_DEG);
     // Only the COB is drawn as a continuous band.
     expect(STRIP_PROFILES.filter((strip) => strip.cob).map((strip) => strip.id)).toEqual(['cob-5mm']);
-    expect(DEFAULT_PARAMS.HINGE_MAX_DEG).toBe(90);
-    expect(rMin(DEFAULT_PARAMS)).toBeCloseTo(DEFAULT_PARAMS.HINGE_PITCH / Math.SQRT2, 6);
+    expect(DEFAULT_PARAMS.HINGE_MAX_DEG).toBe(180);
+    // The formula still gives a radius, half a pitch: no curve of a sign is that tight.
+    expect(rMin(DEFAULT_PARAMS)).toBeCloseTo(DEFAULT_PARAMS.HINGE_PITCH / 2, 6);
   });
 
   it('total height = FLOOR + CHANNEL_DEPTH', () => {

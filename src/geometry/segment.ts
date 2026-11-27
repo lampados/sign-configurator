@@ -9,7 +9,7 @@ import type { Point } from './rasterize';
 
 export interface SegmentOptions {
   crossingGap: number;
-  /** Minimum radius of the strip: under it, the closed loop is excluded. */
+  /** Smallest radius of a closed loop (`loopMinRadius`): under it, the loop is excluded and becomes a dot. */
   rMin: number;
 }
 
