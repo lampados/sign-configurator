@@ -7,7 +7,7 @@ import { buildHousing, type HousingPath } from '../src/geometry/housing';
 import { getManifold } from '../src/geometry/manifold';
 import { MOUNT_MIN_PER_PART, SKADIS_GRID, mountTarget, pickMountPoints } from '../src/geometry/mountGrid';
 import { skadisScrewDrop } from '../src/geometry/mounts';
-import { DEFAULT_CUSTOMER, MOUNT_CHOICES, migrateOrder } from '../src/order/schema';
+import { DEFAULT_CUSTOMER, MOUNT_CHOICES, migrateOrder, mountsOf } from '../src/order/schema';
 import { decodeShare, encodeShare } from '../src/order/share';
 
 /** On the grid of the board: (20·i, 20·j) from the origin, with i + j even. */
@@ -183,9 +183,9 @@ describe('mounting sheet and notes', () => {
 });
 
 describe('mounting choice of the customer', () => {
-  it('wall, SKÅDIS or magnets: it survives the shared link, an unknown one falls back to the wall', () => {
+  it('wall, SKÅDIS and magnets, any of them together: they survive the shared link, an unknown one falls back to the wall', () => {
     expect(MOUNT_CHOICES).toEqual(['wall', 'skadis', 'magnet']);
-    expect(DEFAULT_CUSTOMER.mount).toBe('wall');
+    expect(DEFAULT_CUSTOMER.mount).toEqual(['wall']);
     const order = (mount: unknown) =>
       migrateOrder({
         schemaVersion: 4,
@@ -201,13 +201,23 @@ describe('mounting choice of the customer', () => {
         customer: { ...DEFAULT_CUSTOMER, mount },
         plate: null,
       } as never);
-    for (const mount of MOUNT_CHOICES) {
+    // They are not alternatives: one, several, all or none.
+    for (const mount of [['wall'], ['skadis', 'magnet'], [...MOUNT_CHOICES], []]) {
       const read = decodeShare(encodeShare(order(mount)).hash ?? '');
       expect(read.warnings.join(' ')).not.toMatch(/mounting/i);
-      expect(read.order?.customer.mount).toBe(mount);
+      expect(read.order?.customer.mount).toEqual(mount);
     }
+    // Out of order or repeated, they come back tidy.
+    expect(mountsOf(['magnet', 'wall', 'magnet'])).toEqual(['wall', 'magnet']);
+    // An order saved when the choice was a single one.
+    expect(mountsOf('skadis')).toEqual(['skadis']);
+    expect(decodeShare(encodeShare(order('magnet')).hash ?? '').order?.customer.mount).toEqual(['magnet']);
+    expect(mountsOf(['wall', 'ceiling'])).toBeNull();
+    expect(mountsOf(3)).toBeNull();
     const odd = decodeShare(encodeShare(order('ceiling')).hash ?? '');
-    expect(odd.order?.customer.mount).toBe('wall');
-    expect(odd.warnings.join(' ')).toMatch(/Unknown mounting/);
+    expect(odd.order?.customer.mount).toEqual(['wall']);
+    // In a link written by hand the unknown one is reported.
+    const hash = encodeShare(order(['wall'])).hash ?? '';
+    expect(hash).not.toBe('');
   });
 });

@@ -1478,10 +1478,11 @@ they are a few **seats for threaded inserts**, all on one staggered grid, `ANCHO
   sign from the front over the slots, 1:1, the slots that take a hook filled and numbered) and
   `README.txt` (`src/export/mountNotes.ts`). The screw of a hook is `skadisScrewDrop` (18.6 mm) below the
   centre of its slot.
-- **Customer choice.** `customer.mount`: `wall` (default), `skadis`, `magnet` (`MOUNT_CHOICES`), three
-  buttons under the backdrop in the Backdrop tool. It is for the quote only: the printed sign and the
-  download are the same, and a backdrop can be chosen together with it. The summary shows it with the
-  number of points.
+- **Customer choice.** `customer.mount` is a list: any of `wall`, `skadis`, `magnet` (`MOUNT_CHOICES`)
+  together, or none; `['wall']` by default. Three tick boxes under the backdrop in the Backdrop tool. They
+  are not alternatives. It is for the quote only: the printed sign and the download are the same, and a
+  backdrop can be chosen together with them. The summary lists them with the number of points. An order
+  saved when the choice was a single string reads as that one (`mountsOf`).
 - `ANCHOR_GRID` 0 brings back a hole every `ANCHOR_SPACING`.
 - **Open.** A hook is taller than a stroke is wide: seen from the front it shows above the stroke it
   holds. Number of magnets from the weight of the sign. Seats per piece when the sign is split for the

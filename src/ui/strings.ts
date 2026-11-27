@@ -167,8 +167,9 @@ export const S = {
     title: 'Mounting',
     names: { wall: 'Wall screws', skadis: 'IKEA SKÅDIS', magnet: 'Magnets' },
     note: (points: number) =>
-      `${points} threaded insert${points === 1 ? '' : 's'} on the back, on the grid of a SKÅDIS pegboard. The download has the three heads and the mounting sheet; this choice is for the quote.`,
-    value: (name: string, points: number) => `${name} · ${points} point${points === 1 ? '' : 's'}`,
+      `${points} threaded insert${points === 1 ? '' : 's'} on the back, on the grid of a SKÅDIS pegboard. The download has the three heads and the mounting sheet. Tick the ones you want in the quote: one, more or none.`,
+    none: 'None',
+    value: (names: readonly string[], points: number) => `${names.length > 0 ? names.join(', ') : 'None'} · ${points} point${points === 1 ? '' : 's'}`,
   },
   tech: {
     note: 'These change the printed parts: preview, STL files and order.',

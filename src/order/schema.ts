@@ -116,16 +116,27 @@ export type PlugType = 'EU' | 'UK' | 'CH' | 'US';
 
 /**
  * How the customer hangs the sign, for the quote (SPEC §18.1): screws in the wall, an IKEA SKÅDIS
- * pegboard, magnets. The printed sign is the same: the download carries all three heads.
+ * pegboard, magnets. They are not alternatives: any of them can be asked for together, or none. The
+ * printed sign is the same: the download carries all three heads.
  */
 export const MOUNT_CHOICES = ['wall', 'skadis', 'magnet'] as const;
 export type MountChoice = (typeof MOUNT_CHOICES)[number];
+
+/**
+ * The mountings in a stored value, in the order of `MOUNT_CHOICES` and without repeats. An order saved
+ * when the choice was a single one carries a string: it counts as that one. null: not readable.
+ */
+export function mountsOf(value: unknown): MountChoice[] | null {
+  const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value : null;
+  if (!list || list.some((item) => !MOUNT_CHOICES.some((id) => id === item))) return null;
+  return MOUNT_CHOICES.filter((id) => list.includes(id));
+}
 
 /** Choices that do not change the geometry (SPEC §6). */
 export interface CustomerChoices {
   effect: LightEffect;
   diffuser: boolean;
-  mount: MountChoice;
+  mount: readonly MountChoice[];
   plug: PlugType;
   proof: boolean;
 }
@@ -133,7 +144,7 @@ export interface CustomerChoices {
 export const DEFAULT_CUSTOMER: Readonly<CustomerChoices> = Object.freeze({
   effect: 'colore fisso',
   diffuser: true,
-  mount: 'wall',
+  mount: Object.freeze(['wall'] as const),
   plug: 'EU',
   proof: true,
 });
@@ -261,7 +272,9 @@ function asV2(order: AnyOrder): SignOrder {
 export function migrateOrder(order: AnyOrder): SignOrderV4 {
   const geometry = asV2(order);
   const carried = order.schemaVersion === 3 || order.schemaVersion === 4;
-  const customer = carried ? { ...order.customer } : { ...DEFAULT_CUSTOMER };
+  const customer = carried
+    ? { ...order.customer, mount: mountsOf((order.customer as { mount?: unknown }).mount) ?? DEFAULT_CUSTOMER.mount }
+    : { ...DEFAULT_CUSTOMER };
   return {
     schemaVersion: 4,
     generatorVersion: geometry.generatorVersion,

@@ -316,8 +316,8 @@ app.innerHTML = `
           </label>
           <p id="plate-size" class="tech-note" hidden></p>
           <h3 class="pane-title">${S.mount.title}</h3>
-          <div class="choice mount-choice" role="radiogroup" aria-label="${S.mount.aria}">
-            ${MOUNT_CHOICES.map((id) => `<label><input type="radio" name="mount" value="${id}"${id === DEFAULT_CUSTOMER.mount ? ' checked' : ''}><span>${S.mount.names[id]}</span></label>`).join('')}
+          <div class="choice mount-choice" role="group" aria-label="${S.mount.aria}">
+            ${MOUNT_CHOICES.map((id) => `<label><input type="checkbox" name="mount" value="${id}"${DEFAULT_CUSTOMER.mount.includes(id) ? ' checked' : ''}><span>${S.mount.names[id]}</span></label>`).join('')}
           </div>
           <p id="mount-note" class="tech-note" hidden></p>
         </div>
@@ -555,10 +555,9 @@ function traceMode(): TraceMode {
   return traceInput.value === 'outline' ? 'outline' : 'centerline';
 }
 
-/** How the customer hangs the sign: for the quote. */
-function mountOf(): MountChoice {
-  const value = document.querySelector<HTMLInputElement>('input[name="mount"]:checked')?.value;
-  return MOUNT_CHOICES.find((id) => id === value) ?? DEFAULT_CUSTOMER.mount;
+/** How the customer hangs the sign, for the quote: any of the three together, or none. */
+function mountOf(): MountChoice[] {
+  return MOUNT_CHOICES.filter((id) => document.querySelector<HTMLInputElement>(`input[name="mount"][value="${id}"]`)?.checked === true);
 }
 
 function diffuserOn(): boolean {
@@ -754,7 +753,7 @@ function detailRows(): [string, string][] {
   if (overrides.LED_PER_M) rows.push([t.density, `${overrides.LED_PER_M} LED/m`]);
   const controller = controllerOf(overrides.CONTROLLER_ID);
   rows.push([t.controller, `${controller.name} (${controller.model})`]);
-  rows.push([t.mount, S.mount.value(S.mount.names[mountOf()], lastMountPoints)]);
+  rows.push([t.mount, S.mount.value(mountOf().map((id) => S.mount.names[id]), lastMountPoints)]);
   rows.push([t.plug, t.plugValue(plugOf(plugInput.value).label)]);
   if (lastPower) {
     const model = lastPower.supply;
@@ -2089,7 +2088,9 @@ function applyOrder(order: SignOrderV4): void {
   checkRadio('diffuser', order.customer.diffuser ? 'on' : 'off');
   previewDiffuser = order.customer.diffuser;
   scene.setMode(previewDiffuser ? (litOn() ? 'accesa' : 'spenta') : 'senza diffusore');
-  checkRadio('mount', order.customer.mount);
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[name="mount"]')) {
+    input.checked = order.customer.mount.some((id) => id === input.value);
+  }
   setSelect(plugInput, order.customer.plug, PLUGS[0]!.value);
   syncPlug();
 

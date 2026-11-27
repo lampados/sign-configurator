@@ -101,7 +101,7 @@ test('?d=<code> reopens the saved design', async ({ page }) => {
     params: {},
     paths: null,
     crossings: [],
-    customer: { effect: 'colore fisso', diffuser: true, mount: 'wall', plug: 'EU', proof: true },
+    customer: { effect: 'colore fisso', diffuser: true, mount: ['wall'], plug: 'EU', proof: true },
     plate: null,
   };
   await page.route('**/api/design/K7F3-92QD?full=1', (route) =>

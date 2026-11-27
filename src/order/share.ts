@@ -28,7 +28,7 @@ import {
   type OrderPath,
   type OrderSource,
   type OrderV1,
-  MOUNT_CHOICES,
+  mountsOf,
   type PlateChoice,
   type PlugType,
   type PlateMaterial,
@@ -382,7 +382,7 @@ function customerOf(value: unknown, warnings: string[]): CustomerChoices {
     else warnings.push('Invalid diffuser: left on.');
   }
   if (value.mount !== undefined) {
-    const mount = oneOf(value.mount, MOUNT_CHOICES);
+    const mount = mountsOf(value.mount);
     if (mount) customer.mount = mount;
     else warnings.push('Unknown mounting: wall used.');
   }
