@@ -41,9 +41,11 @@ test('editor: drag a node, a tight curve blocks sending, Ctrl+Z enables it again
   await expect(page.locator('#preview-status')).toContainText('LED');
   expect(scripts.join('\n').toLowerCase()).not.toContain('paper');
 
-  // The editor is tried with a strip that curves: the default one does not bend sideways and would always block.
+  // The editor is tried with the strip that has the widest minimum radius: 30 LED/m bends between one LED
+  // and the next, 33 mm apart, so a curve tighter than about 24 mm blocks. The dense strips, standing on
+  // the channel wall, follow almost any curve a drag can make.
   await page.locator('[data-tool="tech"]').click();
-  await page.locator('select[name="tech-STRIP_ID"]').selectOption('cob-5mm');
+  await page.locator('select[name="tech-STRIP_ID"]').selectOption('ws2812b-30');
 
   await page.locator('[data-tool="text"]').click();
   await page.locator('input[name="text"]').fill('c');
