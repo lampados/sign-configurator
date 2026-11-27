@@ -1450,6 +1450,10 @@ describes the generator before this date.
   before they are extruded (`lightSection` in `src/geometry/lighten.ts`, Douglas–Peucker: the error does
   not add up along an arc, as it does with `CrossSection.simplify`). Housing and diffuser have less than
   half the triangles and the generation of "Ciao Torino" takes about 40 % less.
+- **Parameters without a field.** A design opened from a link or a file can carry parameters the Tech
+  tool has no field for (`HINGE_PITCH`, `HINGE_MAX_DEG`, `ANCHOR_GRID`…). The page keeps them with the
+  design through every regeneration (`carriedParams` in `src/ui/customer.ts`) until Reset or Start over;
+  choosing another strip takes back the ones the strip sets.
 - **Test kits.** The bend test and the anchor test keep their own measurements (COB on the floor, 5.4 mm
   channel) and still build both mounts.
 

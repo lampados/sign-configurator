@@ -640,10 +640,33 @@ function markBoxes(fitting: readonly string[] | null): void {
 const techReset = document.querySelector<HTMLButtonElement>('#tech-reset')!;
 
 /** Overrides of the order: the frame from the bar, the rest from the Tech tool. */
+/**
+ * Parameters of the opened design that have no field in the page (a link or a file can carry any of
+ * them: hinge limits, anchor grid…). They stay with the design until Reset or Start over, instead of
+ * being lost at the first regeneration.
+ */
+let carriedParams: Partial<Params> = {};
+const FIELD_PARAMS = new Set<string>([
+  ...TECH_FIELDS.map((field) => field.key),
+  'WALL',
+  'EDGE_PROFILE',
+  'LED_PER_M',
+  'STRIP_V',
+  'STRIP_ID',
+  'CONTROLLER_ID',
+  'BOX_ID',
+]);
+/** What the strip model sets without a field of its own: a new model takes them back. */
+const STRIP_SET_PARAMS: readonly (keyof Params)[] = ['HINGE_PITCH', 'HINGE_MAX_DEG', 'CUT_PITCH'];
+
+function carryParams(params: Partial<Params>): void {
+  carriedParams = Object.fromEntries(Object.entries(params).filter(([key]) => !FIELD_PARAMS.has(key))) as Partial<Params>;
+}
+
 function orderParams(): Partial<Params> {
   const numbers: Partial<Record<TechNumericKey, string>> = {};
   for (const [key, input] of techNumberInputs) numbers[key] = input.value;
-  return { WALL: wallMm(), ...techParams({ numbers, edgeProfile: techProfileInput.value, ledPerM: techDensityInput.value, stripV: techVoltageInput.value, controller: techControllerInput.value, box: techBoxInput.value, strip: techStripInput.value }) };
+  return { ...carriedParams, WALL: wallMm(), ...techParams({ numbers, edgeProfile: techProfileInput.value, ledPerM: techDensityInput.value, stripV: techVoltageInput.value, controller: techControllerInput.value, box: techBoxInput.value, strip: techStripInput.value }) };
 }
 
 const plateMarginInput = document.querySelector<HTMLInputElement>('input[name="plateMarginMm"]')!;
@@ -1714,6 +1737,7 @@ techBoxInput.addEventListener('change', onTechChange);
 // restart, so the channel stays attached to the new strip.
 techStripInput.addEventListener('change', () => {
   const profile = stripProfileOf(techStripInput.value);
+  for (const key of STRIP_SET_PARAMS) delete carriedParams[key];
   drawStrip();
   techNumberInputs.get('STRIP_W')!.value = String(profile.STRIP_W);
   techNumberInputs.get('STRIP_T')!.value = String(profile.STRIP_T);
@@ -1744,6 +1768,7 @@ plateCornerInput.addEventListener('change', () => {
 });
 syncPlateFields();
 techReset.addEventListener('click', () => {
+  carriedParams = {};
   for (const field of TECH_FIELDS) techNumberInputs.get(field.key)!.value = String(DEFAULT_PARAMS[field.key]);
   wallInput.value = String(DEFAULT_PARAMS.WALL);
   techProfileInput.value = DEFAULT_PARAMS.EDGE_PROFILE;
@@ -2065,6 +2090,7 @@ function applyOrder(order: SignOrderV4): void {
   scene.setColor(color.value);
 
   const params = order.params;
+  carryParams(params);
   const wall = typeof params.WALL === 'number' ? params.WALL : DEFAULT_PARAMS.WALL;
   wallInput.value = Math.min(WALL_MAX_MM, Math.max(WALL_MIN_MM, wall)).toFixed(1);
   for (const field of TECH_FIELDS) {

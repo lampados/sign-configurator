@@ -37,21 +37,31 @@ test('editor: drag a node, a tight curve blocks sending, Ctrl+Z enables it again
     if (url.includes('.js')) scripts.push(url);
   });
 
-  await page.goto('index.html', { waitUntil: 'load' });
+  // The editor is tried on a design opened from a link: a "c" 56 cm tall for a strip that takes 40° every
+  // 10 mm (minimum radius 14.6 mm), so the drag below makes a curve it cannot follow. No strip in the menu
+  // is that stiff once it stands on the channel wall; a link can still carry the two limits, and the page
+  // keeps them through every regeneration.
+  const design = {
+    schemaVersion: 4,
+    generatorVersion: '0.2.0',
+    pricingVersion: null,
+    source: { kind: 'text', text: 'c', fontId: 'sacramento' },
+    heightMm: 560,
+    sizePreset: null,
+    color: '#ff9500',
+    params: { STRIP_ID: 'cob-5mm', HINGE_PITCH: 10, HINGE_MAX_DEG: 40 },
+    paths: null,
+    crossings: [],
+    customer: { effect: 'colore fisso', diffuser: true, mount: ['wall'], plug: 'EU', proof: true },
+    plate: null,
+  };
+  await page.goto(`index.html#o=${Buffer.from(JSON.stringify(design)).toString('base64url')}`, { waitUntil: 'load' });
   await expect(page.locator('#preview-status')).toContainText('LED');
   expect(scripts.join('\n').toLowerCase()).not.toContain('paper');
+  await expect(page.locator('input[name="text"]')).toHaveValue('c');
+  await expect(page.locator('input[name="heightMm"]')).toHaveValue('560');
+  await expect(page.locator('select[name="tech-STRIP_ID"]')).toHaveValue('cob-5mm');
 
-  // The editor is tried with the strip that has the widest minimum radius: 30 LED/m bends between one LED
-  // and the next, 33 mm apart, so a curve tighter than about 24 mm blocks. The dense strips, standing on
-  // the channel wall, follow almost any curve a drag can make.
-  await page.locator('[data-tool="tech"]').click();
-  await page.locator('select[name="tech-STRIP_ID"]').selectOption('ws2812b-30');
-
-  await page.locator('[data-tool="text"]').click();
-  await page.locator('input[name="text"]').fill('c');
-  await page.locator('[data-tool="size"]').click();
-  await page.locator('input[name="heightMm"]').fill('560');
-  await page.locator('input[name="heightMm"]').dispatchEvent('change');
   await page.locator('#open-request').click();
   await expect(page.locator('#submit-order')).toBeEnabled();
 
