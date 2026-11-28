@@ -139,6 +139,12 @@ export interface SignScene {
    * `null` without a sign or if the browser does not return the image.
    */
   snapshot(): string | null;
+  /**
+   * Where the sign (with its backdrop) is on the screen now, in CSS pixels from the top left of the
+   * host: the box of its eight corners as the camera sees them. `null` without a sign. The page draws
+   * the dimension arrows on it, so they are as long as the sign looks and follow it when it turns.
+   */
+  signRect(): { left: number; top: number; right: number; bottom: number } | null;
   dispose(): void;
 }
 
@@ -911,6 +917,32 @@ export function mountSignScene(host: HTMLElement, options?: { background?: numbe
       if (next === reference) return;
       reference = next;
       frame(false);
+    },
+    signRect(): { left: number; top: number; right: number; bottom: number } | null {
+      if (!signView) return null;
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      if (!(w > 0 && h > 0)) return null;
+      camera.updateMatrixWorld();
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      const corner = new Vector3();
+      for (const x of [signView.min.x, signView.max.x]) {
+        for (const y of [signView.min.y, signView.max.y]) {
+          for (const z of [signView.min.z, signView.max.z]) {
+            corner.set(x, y, z).project(camera);
+            const px = ((corner.x + 1) / 2) * w;
+            const py = ((1 - corner.y) / 2) * h;
+            left = Math.min(left, px);
+            right = Math.max(right, px);
+            top = Math.min(top, py);
+            bottom = Math.max(bottom, py);
+          }
+        }
+      }
+      return Number.isFinite(left + top + right + bottom) ? { left, top, right, bottom } : null;
     },
     snapshot(): string | null {
       if (!signView || !diffuserMesh) return null;

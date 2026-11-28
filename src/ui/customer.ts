@@ -242,7 +242,10 @@ app.innerHTML = `
             <p class="tech-note">${S.tracking.label}</p>
             <div class="height-step">
               <button type="button" data-tracking-step="-1" aria-label="${S.tracking.down}">−</button>
-              <input name="tracking" type="number" min="${TRACKING_MIN}" max="${TRACKING_MAX}" step="1" value="0" autocomplete="off" aria-label="${S.tracking.aria}">
+              <span class="unit-field">
+                <input name="tracking" type="number" min="${TRACKING_MIN}" max="${TRACKING_MAX}" step="1" value="0" autocomplete="off" aria-label="${S.tracking.aria}">
+                <span>%</span>
+              </span>
               <button type="button" data-tracking-step="1" aria-label="${S.tracking.up}">+</button>
             </div>
             <p id="tracking-note" class="tech-note" hidden>${S.tracking.joined}</p>
@@ -263,7 +266,11 @@ app.innerHTML = `
           <div class="sizes">${sizeChips}</div>
           <div class="height-step">
             <button type="button" data-height-step="-10" aria-label="${S.heightStepDown}">−</button>
-            <input name="heightMm" type="number" min="${HEIGHT_MIN_MM}" max="${HEIGHT_MAX_MM}" value="120" aria-label="${S.heightAria}">
+            <span class="unit-field">
+              <input name="heightCm" type="number" inputmode="decimal" min="${HEIGHT_MIN_MM / 10}" max="${HEIGHT_MAX_MM / 10}" step="0.1" value="12" autocomplete="off" aria-label="${S.heightAria}">
+              <span>cm</span>
+            </span>
+            <input name="heightMm" type="number" min="${HEIGHT_MIN_MM}" max="${HEIGHT_MAX_MM}" value="120" hidden>
             <button type="button" data-height-step="10" aria-label="${S.heightStepUp}">+</button>
           </div>
           <p id="size-overall" class="tech-note" hidden></p>
@@ -463,7 +470,10 @@ const trackingInput = document.querySelector<HTMLInputElement>('input[name="trac
 const trackingNote = document.querySelector<HTMLElement>('#tracking-note')!;
 const fontInput = document.querySelector<HTMLSelectElement>('select[name="fontId"]')!;
 const imageInput = document.querySelector<HTMLInputElement>('input[name="image"]')!;
+// The height lives in millimetres, as in the order; the customer reads and types centimetres, like
+// every other size of the page.
 const heightInput = document.querySelector<HTMLInputElement>('input[name="heightMm"]')!;
+const heightCmInput = document.querySelector<HTMLInputElement>('input[name="heightCm"]')!;
 const wallInput = document.querySelector<HTMLInputElement>('input[name="wallMm"]')!;
 const traceInput = document.querySelector<HTMLSelectElement>('select[name="trace"]')!;
 const thresholdInput = document.querySelector<HTMLInputElement>('input[name="threshold"]')!;
@@ -531,6 +541,35 @@ function showSize(size: { w: number; h: number } | null): void {
   dimH.textContent = S.size.height(cmLabel(size.h));
   sizeOverall.textContent =
     lastParts > 1 ? `${S.size.overall(overallLabel(size))} · ${S.size.parts(lastParts)}` : S.size.overall(overallLabel(size));
+}
+
+/**
+ * The two arrows are as long as the sign looks on the screen and stand on its sides: the width
+ * under the lower margin of the preview, the height against its right margin, with the measure
+ * written above the arrow so that it never lies over the letters.
+ */
+const dimWBox = dimW.parentElement as HTMLElement;
+const dimHBox = dimH.parentElement as HTMLElement;
+function placeDims(): void {
+  if (!dims.hidden) {
+    const rect = scene.signRect();
+    const stageW = dims.clientWidth;
+    const stageH = dims.clientHeight;
+    if (rect && stageW > 0 && stageH > 0) {
+      const left = Math.max(8, Math.min(rect.left, stageW - 24));
+      const right = Math.min(stageW - 8, Math.max(rect.right, left + 16));
+      dimWBox.style.left = `${left}px`;
+      dimWBox.style.right = 'auto';
+      dimWBox.style.width = `${right - left}px`;
+      const top = Math.max(8, Math.min(rect.top, stageH - 24));
+      const bottom = Math.min(stageH - 8, Math.max(rect.bottom, top + 16));
+      const label = dimH.offsetHeight + 5;
+      dimHBox.style.top = `${Math.max(4, top - label)}px`;
+      dimHBox.style.bottom = 'auto';
+      (dimHBox.querySelector('.dim-line') as HTMLElement).style.height = `${bottom - top}px`;
+    }
+  }
+  window.requestAnimationFrame(placeDims);
 }
 
 function outlineSize(outline: readonly (readonly [number, number][])[]): { w: number; h: number } | null {
@@ -837,6 +876,7 @@ async function fontHint(text: string, fontId: string): Promise<string> {
 
 function syncSizeChips(): void {
   const mm = Number(heightInput.value);
+  if (Number.isFinite(mm)) heightCmInput.value = String(Math.round(mm) / 10);
   for (const chip of document.querySelectorAll<HTMLButtonElement>('.size-chip')) {
     chip.setAttribute('aria-pressed', Number(chip.dataset.size) === mm ? 'true' : 'false');
   }
@@ -1790,6 +1830,12 @@ imageInput.addEventListener('change', () => {
   if (imageRadio) imageRadio.checked = true;
   void loadImage(file);
 });
+heightCmInput.addEventListener('change', () => {
+  const cm = Number(heightCmInput.value);
+  // Not a number: the height stays, and the field shows it again.
+  if (Number.isFinite(cm) && heightCmInput.value.trim() !== '') heightInput.value = String(Math.round(cm * 10));
+  heightInput.dispatchEvent(new Event('change', { bubbles: true }));
+});
 heightInput.addEventListener('change', () => {
   const next = Number(heightInput.value);
   const clamped = Math.min(HEIGHT_MAX_MM, Math.max(HEIGHT_MIN_MM, Number.isFinite(next) ? next : 120));
@@ -2453,5 +2499,6 @@ void (async () => {
 
 syncTracking();
 syncChamferFields();
+window.requestAnimationFrame(placeDims);
 if (isDesktop()) openSheet('text');
 void showSign();

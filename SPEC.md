@@ -1071,6 +1071,10 @@ five screens on a desktop. What changed, where it differs from the text above:
   those of the 3-pin clip: they are in the page but not shown (`hidden` in `techParams.ts`), an
   opened design can still carry them and Reset restores them. The three chamfer fields appear only
   with a chamfered edge profile, which is now the first field of its group.
+- **Size**: the letter height is typed in centimetres (the order keeps millimetres); − and + move it
+  by 1 cm. The letter spacing shows its "%".
+- **Dimension arrows**: each is as long as the sign looks on the screen and follows it when it turns
+  (`signRect` of the scene); the measure of the height is written above its arrow, not over the letters.
 - **Preview**: under the name only the invitation to support the project; version, GitHub and WLED
   credits are at the bottom of More. The plug is chosen in the Order panel. The power supply pill
   appears only when the sign asks for more than the controller gives, in a few words; the model is

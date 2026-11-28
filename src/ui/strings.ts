@@ -125,13 +125,13 @@ export const S = {
   frame: { label: 'Wall thickness' },
   request: 'Order',
   generating: 'Building…',
-  heightStepDown: 'Minus 10 mm',
-  heightStepUp: 'Plus 10 mm',
-  heightAria: 'Height in millimetres',
+  heightStepDown: 'Minus 1 cm',
+  heightStepUp: 'Plus 1 cm',
+  heightAria: 'Letter height in centimetres',
   textAria: 'Text',
   /** Letter spacing, under the text field. */
   tracking: {
-    label: 'Letter spacing, % of the letter height',
+    label: 'Letter spacing',
     aria: 'Letter spacing in percent of the letter height',
     down: 'Tighter by 1 %',
     up: 'Wider by 1 %',
