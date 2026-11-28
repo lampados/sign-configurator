@@ -21,7 +21,10 @@ export function crossings(n: Uint8Array): number {
 
 const count = (n: Uint8Array): number => n[0]! + n[1]! + n[2]! + n[3]! + n[4]! + n[5]! + n[6]! + n[7]!;
 
-/** Zhang & Suen (1984), on filled cells only: returns a new bitmap. */
+/**
+ * Zhang & Suen (1984), on filled cells only: returns a new bitmap. One departure from the classic
+ * method: a piece of the drawing never disappears, its last pixel stays.
+ */
 export function zhangSuen(data: Uint8Array, width: number, height: number): Uint8Array {
   const img = data.slice();
   const off = ringOffsets(width);
@@ -57,8 +60,16 @@ export function zhangSuen(data: Uint8Array, width: number, height: number): Uint
       if (remove.length) {
         changed = true;
         for (const i of remove) img[i] = 0;
+        // A blob without a hole (a round dot) can lose its last 2×2 block in a single step and vanish
+        // from the skeleton, so from the sign. A removed pixel left with no neighbour was the last of
+        // its piece: it stays, alone, and the graph makes a dot of it.
+        for (const i of remove) {
+          ring(img, i, off, n);
+          if (count(n) === 0) img[i] = 1;
+        }
         const next = front.filter((i) => img[i]);
         for (const i of remove) {
+          if (img[i]) continue;
           inFront[i] = 0;
           for (const o of off) {
             const j = i + o;

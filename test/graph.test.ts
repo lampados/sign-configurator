@@ -51,6 +51,19 @@ describe('buildGraph (synthetic shapes, 2 mm stroke at 10 px/mm)', () => {
     expect(Math.abs(g.edges[0]!.lengthMm - 2 * Math.PI * 9) / (2 * Math.PI * 9)).toBeLessThan(0.03);
   });
 
+  it('full disc (a dot without a hole): the smallest closed loop at its centre, not a lost node', () => {
+    const g = graphOf([circle(1.5, 360, true)]);
+    expect(degrees(g)).toEqual([2]);
+    expect(g.edges).toHaveLength(1);
+    expect(g.edges[0]!.a).toBe(g.edges[0]!.b);
+    expect(g.edges[0]!.lengthMm).toBeLessThan(1);
+    expect(Math.hypot(g.nodes[0]!.x, g.nodes[0]!.y)).toBeLessThan(0.3);
+    // Next to a stroke it stays a piece of its own, and the stroke is unchanged.
+    const both = graphOf([bar(25, 0, 50, 2, 0), circle(1.5, 360, true).map(([x, y]) => [x + 25, y + 8] as Point)]);
+    expect(degrees(both)).toEqual([1, 1, 2]);
+    expect(both.edges).toHaveLength(2);
+  });
+
   it('"X": one degree-4 node in the centre, four endpoints', () => {
     const g = graphOf([bar(0, 0, 40, 2, 45), bar(0, 0, 40, 2, -45)]);
     expect(degrees(g)).toEqual([1, 1, 1, 1, 4]);

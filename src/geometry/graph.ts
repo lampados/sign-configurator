@@ -250,6 +250,21 @@ function trace(skel: Uint8Array, width: number, height: number, t: PxToMm): RawG
       }
     }
   }
+  // Blobs: a round dot without a hole (the dot of a geometric "i", the dots of Arabic letters) thins
+  // down to one pixel, or to a few that are all endpoints: a node with no edge, which would leave the
+  // dot out of the sign without a word. It becomes the smallest closed loop, so that from here on it
+  // is a dot like the ring-shaped one (I_DOT_MODE).
+  const joined = new Uint8Array(nodes.length);
+  for (const e of edges) {
+    joined[e.a] = 1;
+    joined[e.b] = 1;
+  }
+  const r = t.mmPerPx;
+  for (let c = 0; c < nodes.length; c++) {
+    if (joined[c]) continue;
+    const [x, y] = nodes[c]!;
+    edges.push({ a: c, b: c, points: [[x + r, y], [x, y + r], [x - r, y], [x, y - r], [x + r, y]] });
+  }
   return { nodes, edges };
 }
 
