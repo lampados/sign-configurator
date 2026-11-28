@@ -1,7 +1,7 @@
 // Text shaping with harfbuzzjs (SPEC §4ter), for fonts with `shaper: "harfbuzz"`.
 // opentype.js lays out one glyph per character: not enough for Devanagari, because consonants
 // fuse into conjuncts (स + ् + त) and the vowel sign ि is drawn before the consonant that precedes it in the
-// text. harfbuzz decides which glyphs to use and where; the contours stay those read by opentype.js
+// text; nor for Thai, where vowel signs and tone marks are placed above and below the consonant. harfbuzz decides which glyphs to use and where; the contours stay those read by opentype.js
 // from the same file. No DOM: it runs in the main thread, in the worker and in Node.
 import { fetchFontBytes, type FontBytesReader } from './loadFont';
 import { getFont } from './registry';
@@ -19,11 +19,15 @@ export interface ShapedGlyph {
 /** Text on one line → glyphs in visual order, from left to right. */
 export type Shaper = (text: string) => ShapedGlyph[];
 
-type Run = { start: number; end: number; devanagari: boolean };
+/** `script`: the ISO 15924 tag given to harfbuzz, or null to let it guess (Latin and the rest). */
+type Run = { start: number; end: number; devanagari: boolean; script: 'Deva' | 'Thai' | null };
 
 /** Devanagari, Devanagari Extended and Vedic marks. */
 const isDevanagari = (cp: number): boolean =>
   (cp >= 0x0900 && cp <= 0x097f) || (cp >= 0xa8e0 && cp <= 0xa8ff) || (cp >= 0x1cd0 && cp <= 0x1cff);
+
+/** Thai block: consonants, vowel signs, tone marks, digits. */
+const isThai = (cp: number): boolean => cp >= 0x0e00 && cp <= 0x0e7f;
 
 /** Spaces, digits, punctuation and the two joining characters (ZWNJ, ZWJ): they stay in the current run. */
 const isNeutral = (cp: number): boolean =>
@@ -31,7 +35,8 @@ const isNeutral = (cp: number): boolean =>
 
 /**
  * harfbuzz shapes one run at a time, with a single script: "Ciao नमस्ते" must be split, otherwise
- * the Hindi part would be shaped with the Latin rules, that is not shaped.
+ * the Hindi part would be shaped with the Latin rules, that is not shaped. The same holds for Thai:
+ * its vowel signs and tone marks are placed by the rules of the Thai script.
  */
 export function scriptRuns(text: string): Run[] {
   const runs: Run[] = [];
@@ -39,9 +44,9 @@ export function scriptRuns(text: string): Run[] {
   for (const ch of text) {
     const cp = ch.codePointAt(0)!;
     const last = runs[runs.length - 1];
-    const devanagari = isDevanagari(cp);
-    if (last && (isNeutral(cp) || last.devanagari === devanagari)) last.end = i + ch.length;
-    else runs.push({ start: i, end: i + ch.length, devanagari });
+    const script = isDevanagari(cp) ? 'Deva' : isThai(cp) ? 'Thai' : null;
+    if (last && (isNeutral(cp) || last.script === script)) last.end = i + ch.length;
+    else runs.push({ start: i, end: i + ch.length, devanagari: script === 'Deva', script });
     i += ch.length;
   }
   return runs;
@@ -70,10 +75,10 @@ export function loadShaper(id: string, read: FontBytesReader = fetchFontBytes): 
         for (const run of scriptRuns(text)) {
           const buffer = new hb.Buffer();
           buffer.addText(text, run.start, run.end - run.start);
-          if (run.devanagari) {
+          if (run.script) {
             buffer.setDirection(hb.Direction.LTR);
-            buffer.setScript('Deva');
-            buffer.setLanguage('hi');
+            buffer.setScript(run.script);
+            buffer.setLanguage(run.script === 'Deva' ? 'hi' : 'th');
           } else {
             buffer.guessSegmentProperties();
           }

@@ -21,7 +21,7 @@ export type StripMode = 'centerline' | 'walls';
 export type FontKind = 'outline' | 'stroke';
 
 /** Script of the font (SPEC §4ter): it decides the glyph that gives the height the customer asks for. */
-export type FontScript = 'latin' | 'han' | 'japanese' | 'cyrillic' | 'devanagari';
+export type FontScript = 'latin' | 'han' | 'japanese' | 'cyrillic' | 'devanagari' | 'thai';
 
 export interface FontEntry {
   id: string;
@@ -47,13 +47,15 @@ export interface FontEntry {
   script?: FontScript;
   /**
    * Who lays out the glyphs. Absent: opentype.js, one glyph per character. `harfbuzz` for
-   * scripts that fuse and reorder letters (Devanagari): see `src/fonts/shaper.ts`.
+   * scripts that fuse and reorder letters (Devanagari) or stack marks above and below them (Thai):
+   * see `src/fonts/shaper.ts`.
    */
   shaper?: 'harfbuzz';
   /**
    * Glyph that defines the height. Absent: "H" (fallback "I"). For Chinese and Japanese it is 永, the
    * reference character of CJK fonts: the "H" there is a service Latin glyph. For Hindi it is क:
-   * its top is the horizontal line (shirorekha) from which all the letters hang.
+   * its top is the horizontal line (shirorekha) from which all the letters hang. For Thai it is ก:
+   * the top of the consonants, with vowel signs and tone marks above it.
    */
   heightGlyph?: string;
   /**
@@ -256,6 +258,26 @@ export const FONTS: readonly FontEntry[] = [
       'peso Light, tratto costante. Le lettere si fondono e si riordinano, quindi il testo passa da ' +
       'harfbuzz. L\'altezza è quella della linea orizzontale in alto, misurata su क: la "H" latina ' +
       'è più bassa del 6 %. File statico originale.',
+  },
+  {
+    id: 'kanit',
+    name: 'Kanit',
+    kind: 'outline',
+    file: 'fonts/Kanit/Kanit-Light.ttf',
+    defaultTracking: 0,
+    capHeightMeasured: 550,
+    xHeightMeasured: 474,
+    hollowTubes: false,
+    stripMode: 'centerline',
+    script: 'thai',
+    shaper: 'harfbuzz',
+    heightGlyph: 'ก',
+    sample: 'สวัสดี',
+    notes:
+      'SIL OFL, Cadson Demak. Thai and Latin in the same design: loopless, Light weight, constant ' +
+      'stroke. Vowel signs and tone marks sit above and below the consonants, so the text goes ' +
+      'through harfbuzz. The height is the top of the consonants, measured on ก: marks rise above ' +
+      'it and the Latin "H" is 17 % taller. Original static file.',
   },
 ];
 

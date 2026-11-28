@@ -51,6 +51,20 @@ It is the static `Poppins-Light.ttf` from
 letters fuse and reorder, so this font is laid out by `harfbuzzjs` (`src/fonts/shaper.ts`) and the
 outlines are then read by `opentype.js` from the same file.
 
+## Thai
+
+One upstream file, unchanged. Kanit carries Latin and Thai in the same design, so a sign can mix
+them.
+
+| Folder | Font | Author | Licence |
+|---|---|---|---|
+| `Kanit` | Kanit Light | Cadson Demak | OFL |
+
+It is the static `Kanit-Light.ttf` (version 2.000) from
+[google/fonts `ofl/kanit`](https://github.com/google/fonts/tree/main/ofl/kanit). Thai vowel signs
+and tone marks are placed above and below the consonants, so this font is laid out by `harfbuzzjs`
+like Poppins.
+
 ## CJK: subsets
 
 The Chinese and Japanese fonts are **subsets** of the upstream releases, cut down to the everyday
