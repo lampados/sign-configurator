@@ -7,8 +7,8 @@ the configurator.
 **Status**: Chinese and Japanese are **measured and integrated** (14 November 2026). **Cyrillic** has been
 integrated since 17 November 2026: see "Cyrillic" below. **Hindi** (Devanagari) has been integrated since
 18 November 2026, and is the first script that goes through harfbuzzjs: see "Hindi" below. **Thai** has been
-integrated since 28 November 2026, through the same engine: see "Thai" below. **Turkish** needs no font of
-its own: see "Turkish" below.
+integrated since 28 November 2026, through the same engine: see "Thai" below. **Turkish** and **Greek** need no font of
+their own: see "Turkish" and "Greek" below.
 
 **Arabic and Hebrew** have been integrated since 28 November 2026: see "Arabic and Hebrew" below. The
 outline that this section carried for them is replaced by what was built; where the two differ,
@@ -170,6 +170,28 @@ a new font or the shaper.
   rules of the dot and of isolated marks (§5); the cedilla of ç and ş touches the letter and is a
   branch of it. Dotless ı is the stem alone.
 - **No case change**: the text is never upper- or lowercased by the page, so i/İ and ı/I stay as typed.
+
+### Greek
+
+Greek asks nothing new of the pipeline, like Cyrillic: left to right, letters that do not join, one
+glyph per character. Comfortaa, the Cyrillic font, has it in the same design, so since 28 November
+2026 it is also the font for Greek. No new file.
+
+- **Coverage**: the whole monotonic alphabet, capitals and small letters, the accent (tonos), the
+  diaeresis, the two together (ΐ, ΰ) and the final sigma (ς). Pecita has it too, by chance of its
+  very large glyph set; the two CJK fonts have only the unaccented letters; no other font has Greek.
+- **Height**: it stays the "H": Π has the same top, Α, Δ and Ω overshoot by about 1 %.
+- **Geometry**: the accent and the dots of the diaeresis are detached marks, one strip piece each
+  (§5, isolated marks and dots).
+- **Tight letters**: as with Cyrillic, Comfortaa sets its letters close. "Γειά σου" asks for at least
+  30 cm before two outlines stop sharing a channel; under that the sign is built with the usual note.
+- **Font card**: the card keeps its sample "Привет", but when the typed text is beyond Latin and the
+  font has all of it, the card shows the text itself. This holds for every card with a sample: a
+  Greek text shows in Greek on Comfortaa, a Hebrew one on both Hebrew fonts.
+- **Suggestion**: a Greek text in a font without Greek gets "Comfortaa has them all." (fonts with a
+  script come first, `fontWithAll`).
+- **Not done**: polytonic Greek (breathings, circumflex) is not checked; a dedicated Greek
+  handwriting font, should one be asked for.
 
 ### Missing letters on the font cards
 
@@ -352,7 +374,6 @@ goes up; no schema migration.
 - Other languages in Devanagari (Marathi, Nepali, Sanskrit): the font covers them, but the language passed
   to harfbuzz is always `hi` and some local forms may differ. Not tried.
 - Chinese: should the menu distinguish simplified and traditional, or is one font that covers both enough?
-- Korean, Greek: outside this section. Playpen Sans already covers Greek with the
-  same design, should it be needed. Comfortaa also has Greek: it is not tried.
+- Korean: outside this section.
 - Thai has no spaces between words: a long line cannot be broken by the page. Not a problem today
   (one line per sign).

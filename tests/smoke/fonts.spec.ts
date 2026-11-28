@@ -192,3 +192,32 @@ test('Arabic and Hebrew: right to left, in their fonts, and a font without them 
   }
   expectClean(track.problems);
 });
+
+test('Greek: Comfortaa has it, its card shows the typed text, and a font without Greek names it', async ({ page }) => {
+  test.setTimeout(240_000);
+  const track = trackPage(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('index.html', { waitUntil: 'load' });
+  const status = page.locator('#preview-status');
+  await expect(status).toContainText('LED');
+  await page.locator('[data-tool="font"]').click();
+  const card = page.locator('.font-card[data-font="comfortaa"]');
+  // With a Latin text the card keeps its sample, which says the font has another script.
+  await expect(card.locator('.font-sample')).toHaveText('Привет');
+
+  await page.locator('input[name="text"]').fill('Γειά σου');
+  await expect(status).toContainText('none of these letters');
+  await expect(status).toContainText('Comfortaa has them all.');
+  // The font has the whole text: the card shows it, instead of the Cyrillic sample.
+  await expect(card.locator('.font-sample')).toHaveText('Γειά σου');
+  await expect(card.locator('.font-lacks')).toBeHidden();
+  // A script font without Greek keeps its sample and says so.
+  const kanit = page.locator('.font-card[data-font="kanit"]');
+  await expect(kanit.locator('.font-sample')).toHaveText('สวัสดี');
+  await expect(kanit.locator('.font-lacks')).toHaveText('none of these letters');
+
+  await card.click();
+  await expect(status).toContainText('LED', { timeout: 60_000 });
+  await expect(status).not.toContainText('letters');
+  expectClean(track.problems);
+});

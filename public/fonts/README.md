@@ -25,8 +25,8 @@ All upstream files, unchanged.
 
 ## Cyrillic
 
-One upstream file, unchanged. Comfortaa carries Latin and Cyrillic in the same design, so a sign
-can mix them.
+One upstream file, unchanged. Comfortaa carries Latin, Cyrillic and Greek in the same design, so a
+sign can mix them: it is the font for both scripts.
 
 | Folder | Font | Author | Licence |
 |---|---|---|---|

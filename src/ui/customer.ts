@@ -14,7 +14,7 @@ import type { EditSegment } from '../editor/paths';
 import { scalePaths } from '../editor/paths';
 import type { PathEditor } from '../editor/editor';
 import { FONTS, NO_LETTERS } from '../fonts/registry';
-import { fontWithAll, missingLetters, plainText } from '../fonts/coverage';
+import { beyondLatin, fontWithAll, missingLetters, plainText } from '../fonts/coverage';
 import {
   DEFAULT_CUSTOMER,
   MOUNT_CHOICES,
@@ -749,8 +749,10 @@ async function markLackingFonts(text: string): Promise<void> {
     note.hidden = missing.length === 0;
     note.textContent = missing.length === 0 ? '' : left ? S.font.lacks(missing) : S.font.lacksAll;
     card.classList.toggle('font-card--lacking', missing.length > 0);
-    // A card with its own sample (another script) keeps it: the note is enough.
     if (!card.dataset.sample) el.textContent = left || '\u2014';
+    // A card with its own sample (another script) keeps it, and the note is enough; but when the text
+    // is in a script the font has in full, the card shows the text: Greek typed, Greek on Comfortaa.
+    else el.textContent = beyondLatin(text) && !font.lazy && missing.length === 0 ? text : card.dataset.sample;
   }
 }
 

@@ -204,6 +204,8 @@ export const FONTS: readonly FontEntry[] = [
     script: 'cyrillic',
     sample: 'Привет',
     notes:
+      'Also the font for Greek: the whole monotonic alphabet, with accents and final sigma, in the same ' +
+      'design (SPEC §4ter, "Greek"). ' +
       'SIL OFL, Johan Aakerlund. Cirillico (russo, ucraino e gli altri alfabeti slavi) e latino con lo ' +
       'stesso disegno: geometrico, terminali tondi, peso Light, tratto costante entro il 12 %. Le ' +
       'maiuscole cirilliche sono alte quanto la "H", quindi l\'altezza si misura lì. File statico ' +

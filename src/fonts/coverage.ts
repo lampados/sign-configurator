@@ -44,6 +44,9 @@ export async function missingLetters(fontId: string, text: string, read: FontByt
 /** Only letters every Latin font of the registry has: nothing to check. */
 export const plainText = (text: string): boolean => /^[\x20-\x7e]*$/.test(text);
 
+/** A text with letters outside Latin and its extensions: Greek, Cyrillic, Thai, Arabic… */
+export const beyondLatin = (text: string): boolean => /[^\u0000-\u024f\u1e00-\u1eff]/.test(text);
+
 /** `lazy` fonts are not downloaded to answer a question: the script of the text points to them. */
 function lazyFontFor(text: string): FontEntry | null {
   const script = /[぀-ヿ]/.test(text) ? 'japanese' : /[一-鿿]/.test(text) ? 'han' : null;
@@ -57,8 +60,7 @@ function lazyFontFor(text: string): FontEntry | null {
  */
 export async function fontWithAll(text: string, exceptId: string, read: FontBytesReader = fetchFontBytes): Promise<FontEntry | null> {
   // Beyond Latin, the font chosen for that script comes before a Latin font that happens to have it.
-  const beyondLatin = /[^\u0000-\u024f\u1e00-\u1eff]/.test(text);
-  const order = beyondLatin ? [...FONTS.filter((font) => font.script), ...FONTS.filter((font) => !font.script)] : FONTS;
+  const order = beyondLatin(text) ? [...FONTS.filter((font) => font.script), ...FONTS.filter((font) => !font.script)] : FONTS;
   for (const font of order) {
     if (font.id === exceptId || font.lazy) continue;
     try {
