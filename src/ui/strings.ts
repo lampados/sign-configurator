@@ -197,6 +197,10 @@ export const S = {
   font: {
     lacks: (letters: readonly string[]) => `no ${letters.slice(0, 4).join(' ')}${letters.length > 4 ? ' …' : ''}`,
     lacksAll: 'none of these letters',
+    /** Heading of the second group of cards: one font per script that is not Latin. */
+    otherScripts: 'Other scripts',
+    /** Closed row under the cards, with the fonts that cannot write the typed text. */
+    away: (count: number) => `${count} font${count === 1 ? '' : 's'} without these letters`,
   },
   size: {
     letter: 'Letter height',
@@ -232,6 +236,8 @@ export const S = {
     pill: (model: string, volts: number, amps: number) => `${model} · ${volts} V · ${amps} A`,
     /** No catalogue model is enough: only what is needed. */
     bare: (volts: number, amps: number) => `${volts} V · ${amps} A`,
+    /** Pill on the preview: it appears only when the sign asks for more than the controller gives. */
+    over: (volts: number, amps: number) => `${volts} V · ${amps} A: too much for this controller`,
     title: (model: string, needA: number, volts: number) =>
       `Power supply: ${model}. The sign needs ${needA} A at ${volts} V (25 % margin). See all parts.`,
     none: (needA: number, volts: number) => `No listed power supply gives ${needA} A at ${volts} V. See all parts.`,

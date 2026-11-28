@@ -8,6 +8,7 @@ test('Tech: the channel depth follows the strip, and a channel that is too shall
   await expect(page.locator('#preview-status')).toContainText('LED');
   await page.locator('[data-tool="tech"]').click();
 
+  const strip = page.locator('select[name="tech-STRIP_ID"]');
   const stripW = page.locator('input[name="tech-STRIP_W"]');
   const channelW = page.locator('input[name="tech-CHANNEL_W"]');
   const channelD = page.locator('input[name="tech-CHANNEL_DEPTH"]');
@@ -16,15 +17,18 @@ test('Tech: the channel depth follows the strip, and a channel that is too shall
 
   // The strip stands on the wall: a narrower one makes a shallower channel (its width plus 3.2 mm of air
   // and diffuser). The width of the channel does not depend on the strip.
-  await stripW.fill('5');
+  await strip.selectOption('cob-5mm');
+  await expect(stripW).toHaveValue('5');
   await expect(channelD).toHaveValue('8.2');
   await expect(channelW).toHaveValue('10');
 
-  // Touched by hand, the depth stops following.
+  // Back to a 10 mm strip: the depth follows again. Then a depth typed by hand is taken as it is,
+  // even when it is less than the strip needs.
+  await strip.selectOption('ws2812b-60');
+  await expect(stripW).toHaveValue('10');
+  await expect(channelD).toHaveValue('13.2');
   await channelD.fill('7');
-  await stripW.fill('8');
   await expect(channelD).toHaveValue('7');
-  await expect(stripW).toHaveValue('8');
 
   // Now the strip does not fit under the diffuser: the page says so instead of accepting it silently.
   await expect(page.locator('#preview-status')).toContainText('too shallow for the LED strip', { timeout: 60_000 });

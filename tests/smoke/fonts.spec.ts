@@ -125,8 +125,14 @@ test('Turkish: a font without ğ says so on its card and leaves it out of the th
   await expect(status).toContainText('LED');
   await page.locator('[data-tool="font"]').click();
 
-  // "Ciao" is in every font: no card carries a note.
+  // "Ciao" is in every font: no card carries a note, and no font is set aside.
   await expect(page.locator('.font-lacks:visible')).toHaveCount(0);
+  const away = page.locator('#fonts-away');
+  await expect(away).toBeHidden();
+  // Two groups: the Latin fonts, then the fonts of the other scripts.
+  await expect(page.locator('#fonts-latin .font-card')).toHaveCount(9);
+  await expect(page.locator('#fonts-scripts .font-card')).toHaveCount(8);
+  await expect(page.locator('#fonts-scripts-title')).toHaveText('Other scripts');
 
   await page.locator('input[name="text"]').fill('ağaç');
   await expect(status).toContainText('LED', { timeout: 60_000 });
@@ -135,7 +141,11 @@ test('Turkish: a font without ğ says so on its card and leaves it out of the th
   await expect(sacramento.locator('.font-sample')).toHaveText('ağaç');
   await expect(sacramento.locator('.font-lacks')).toBeHidden();
 
-  // Wire One and Compagnon stop before ğ: the browser would draw it in another font.
+  // Wire One and Compagnon stop before ğ: they wait together in a closed row under the cards.
+  await expect(away.locator('summary')).toHaveText('2 fonts without these letters');
+  await expect(page.locator('.font-card[data-font="wire-one"]')).toBeHidden();
+  await away.locator('summary').click();
+  // The browser would draw the ğ in another font: the card leaves it out and says so.
   for (const id of ['wire-one', 'compagnon-italic']) {
     const card = page.locator(`.font-card[data-font="${id}"]`);
     await expect(card.locator('.font-lacks')).toHaveText('no ğ');
@@ -147,10 +157,15 @@ test('Turkish: a font without ğ says so on its card and leaves it out of the th
   await page.locator('.font-card[data-font="wire-one"]').click();
   await expect(status).toContainText('lacks some of these letters', { timeout: 60_000 });
   await expect(status).toContainText('Sacramento has them all.');
+  // The chosen font comes back among the others; Compagnon stays aside.
+  await expect(page.locator('#fonts-latin .font-card[data-font="wire-one"]')).toBeVisible();
+  await expect(away.locator('summary')).toHaveText('1 font without these letters');
 
   // Back to a plain text: the notes go away.
   await page.locator('input[name="text"]').fill('Ciao');
   await expect(page.locator('.font-lacks:visible')).toHaveCount(0);
+  await expect(away).toBeHidden();
+  await expect(page.locator('#fonts-latin .font-card')).toHaveCount(9);
   expectClean(track.problems);
 });
 
@@ -215,6 +230,10 @@ test('Greek: Comfortaa has it, its card shows the typed text, and a font without
   const kanit = page.locator('.font-card[data-font="kanit"]');
   await expect(kanit.locator('.font-sample')).toHaveText('สวัสดี');
   await expect(kanit.locator('.font-lacks')).toHaveText('none of these letters');
+  // With a Greek text the choice is the few fonts that have it: the others are one closed row.
+  await expect(page.locator('#fonts-away summary')).toHaveText(/^1\d fonts without these letters$/);
+  await expect(kanit).toBeHidden();
+  await expect(card).toBeVisible();
 
   await card.click();
   await expect(status).toContainText('LED', { timeout: 60_000 });

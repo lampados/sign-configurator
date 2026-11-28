@@ -90,12 +90,15 @@ const ICONS: Record<string, string> = {
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const fontOptions = FONTS.map((font) => `<option value="${font.id}">${font.name}</option>`).join('');
-const fontCards = FONTS.map((font, index) => `
+const fontCard = (font: (typeof FONTS)[number], index: number): string => `
   <button type="button" class="font-card" data-font="${font.id}"${font.sample ? ` data-sample="${font.sample}"` : ''} aria-pressed="${index === 0 ? 'true' : 'false'}">
     <span class="font-sample"${font.kind === 'outline' && !font.lazy ? ` style="font-family:'${font.id}',sans-serif"` : ''}>${font.sample ?? 'Ciao'}</span>
     <span class="font-name">${font.name}</span>
     <span class="font-lacks" hidden></span>
-  </button>`).join('');
+  </button>`;
+// Two groups (SPEC §12.2): the Latin fonts, then one font or two per other script.
+const latinCards = FONTS.map((font, index) => (font.script ? '' : fontCard(font, index))).join('');
+const scriptCards = FONTS.map((font, index) => (font.script ? fontCard(font, index) : '')).join('');
 const sizeChips = SIZES.map((size) => `
   <button type="button" class="size-chip" data-size="${size.heightMm}" aria-pressed="${size.id === 'M' ? 'true' : 'false'}">
     ${size.id}<span>${size.heightMm / 10} cm</span>
@@ -122,19 +125,26 @@ const tools = [
   ['more', S.tools.more],
 ] as const;
 const techGroups = TECH_GROUPS.map((group) => `
-  <fieldset class="tech-group">
+  <fieldset class="tech-group"${group.id === 'wires' && group.fields.every((field) => field.hidden) ? ' hidden' : ''}>
     <legend>${group.title}</legend>
+    ${group.id === 'edges' ? `
+    <label class="tech-field" data-focus="${TECH_FOCUS.EDGE_PROFILE}">
+      <span>${S.tech.profile}</span>
+      <select name="tech-EDGE_PROFILE">
+        ${EDGE_PROFILES.map((p) => `<option value="${p.value}"${p.value === DEFAULT_PARAMS.EDGE_PROFILE ? ' selected' : ''}>${p.label}</option>`).join('')}
+      </select>
+    </label>` : ''}
     ${group.id === 'strip' ? `
     <label class="tech-field">
-      <span>${S.tech.strip} <small>STRIP_ID</small></span>
+      <span>${S.tech.strip}</span>
       <select name="tech-STRIP_ID">
         ${stripOptions().map((o) => `<option value="${o.value}"${o.isDefault ? ' selected' : ''}>${o.label}</option>`).join('')}
       </select>
     </label>
     <div id="strip-figure" class="strip-figure">${stripSvg(DEFAULT_STRIP)}</div>` : ''}
     ${group.fields.map((field) => `
-    <label class="tech-field"${TECH_FOCUS[field.key] ? ` data-focus="${TECH_FOCUS[field.key]}"` : ''}>
-      <span>${field.label} <small>${field.key}</small></span>
+    <label class="tech-field"${TECH_FOCUS[field.key] ? ` data-focus="${TECH_FOCUS[field.key]}"` : ''}${group.id === 'edges' ? ' data-chamfer' : ''}${field.hidden ? ' hidden' : ''}>
+      <span>${field.label}</span>
       <span class="tech-input">
         <input name="tech-${field.key}" type="number" inputmode="decimal" min="${field.min}" max="${field.max}" step="${field.step}" value="${DEFAULT_PARAMS[field.key]}">
         <span>${field.unit}</span>
@@ -142,43 +152,36 @@ const techGroups = TECH_GROUPS.map((group) => `
     </label>`).join('')}
     ${group.id === 'strip' ? `
     <label class="tech-field">
-      <span>${S.tech.density} <small>LED_PER_M</small></span>
+      <span>${S.tech.density}</span>
       <select name="tech-LED_PER_M">
         ${ledDensityOptions().map((o) => `<option value="${o.value}"${o.isDefault ? ' selected' : ''}>${o.label}</option>`).join('')}
       </select>
     </label>
     <label class="tech-field">
-      <span>${S.tech.voltage} <small>STRIP_V</small></span>
+      <span>${S.tech.voltage}</span>
       <select name="tech-STRIP_V">
         ${voltageOptions().map((o) => `<option value="${o.value}"${o.isDefault ? ' selected' : ''}>${o.label}</option>`).join('')}
       </select>
     </label>
     <label class="tech-field">
-      <span>${S.tech.controller} <small>CONTROLLER_ID</small></span>
+      <span>${S.tech.controller}</span>
       <select name="tech-CONTROLLER_ID">
         ${controllerOptions().map((o) => `<option value="${o.value}"${o.isDefault ? ' selected' : ''}>${o.label}</option>`).join('')}
       </select>
     </label>
     <label class="tech-field">
-      <span>${S.tech.box} <small>BOX_ID</small></span>
+      <span>${S.tech.box}</span>
       <select name="tech-BOX_ID">
         ${boxOptions().map((o) => `<option value="${o.value}"${o.isDefault ? ' selected' : ''}>${o.label}</option>`).join('')}
       </select>
     </label>` : ''}
     ${group.id === 'channel' ? `
     <label class="tech-field" data-focus="${TECH_FOCUS.WALL}">
-      <span>${S.frame.label} <small>WALL</small></span>
+      <span>${S.frame.label}</span>
       <span class="tech-input">
         <input name="wallMm" type="number" inputmode="decimal" min="${WALL_MIN_MM}" max="${WALL_MAX_MM}" step="0.1" value="${DEFAULT_PARAMS.WALL}">
         <span>mm</span>
       </span>
-    </label>` : ''}
-    ${group.id === 'edges' ? `
-    <label class="tech-field" data-focus="${TECH_FOCUS.EDGE_PROFILE}">
-      <span>${S.tech.profile} <small>EDGE_PROFILE</small></span>
-      <select name="tech-EDGE_PROFILE">
-        ${EDGE_PROFILES.map((p) => `<option value="${p.value}"${p.value === DEFAULT_PARAMS.EDGE_PROFILE ? ' selected' : ''}>${p.label}</option>`).join('')}
-      </select>
     </label>` : ''}
   </fieldset>`).join('');
 
@@ -200,9 +203,6 @@ app.innerHTML = `
       <div class="hud">
         <p class="brand">
           <strong><span class="brand-short">${S.brand.name}</span><span class="brand-long">${S.brand.longName}</span></strong>
-          <span>${S.brand.byline}</span>
-          <a href="${S.brand.repo}" target="_blank" rel="noopener">${S.brand.contribute}</a>
-          <span id="wled-brand">${S.wled.brandLead} <a href="${S.wled.url}" target="_blank" rel="noopener">${S.wled.name}</a></span>
           ${SUPPORT_URL ? `<a id="support-brand" href="${SUPPORT_URL}" target="_blank" rel="noopener">${S.support.brand}</a>` : ''}
         </p>
         <div class="hud-actions">
@@ -226,13 +226,6 @@ app.innerHTML = `
           <button type="button" class="stage-chip" id="scale-cycle" data-scale="none" aria-pressed="false">${SCALE_ICON}<span>${S.scale.label}</span></button>
         </div>
         <div class="stage-power">
-          <label class="plug-pill" title="${S.plug.title(PLUGS[0]!.label)}">
-            <span class="plug-icon">${PLUGS[0]!.icon}</span>
-            <span class="plug-label">${S.plug.label}</span>
-            <select name="plug" aria-label="${S.plug.aria}">
-              ${PLUGS.map((plug) => `<option value="${plug.value}">${plug.short}</option>`).join('')}
-            </select>
-          </label>
           <a id="preview-supply" href="parts.html" target="_blank" rel="noopener" hidden></a>
         </div>
       </div>
@@ -256,7 +249,13 @@ app.innerHTML = `
           </div>
         </div>
         <div class="pane" data-pane="font" hidden>
-          <div class="font-row">${fontCards}</div>
+          <div class="font-row" id="fonts-latin">${latinCards}</div>
+          <h3 class="pane-title" id="fonts-scripts-title">${S.font.otherScripts}</h3>
+          <div class="font-row" id="fonts-scripts">${scriptCards}</div>
+          <details class="font-away" id="fonts-away" hidden>
+            <summary></summary>
+            <div class="font-row" id="fonts-lacking"></div>
+          </details>
           <select name="fontId" hidden>${fontOptions}</select>
         </div>
         <div class="pane" data-pane="size" hidden>
@@ -354,9 +353,21 @@ app.innerHTML = `
             <input type="file" id="design-file" accept=".json,application/json" hidden>
           </div>
           <p id="design-note" class="tech-note" role="status" hidden></p>
+          <p class="about tech-note">
+            <span>${S.brand.byline}</span> ·
+            <a href="${S.brand.repo}" target="_blank" rel="noopener">${S.brand.contribute}</a> ·
+            <span id="wled-brand">${S.wled.brandLead} <a href="${S.wled.url}" target="_blank" rel="noopener">${S.wled.name}</a></span>
+          </p>
         </div>
         <div class="pane" data-pane="request" hidden>
           <dl id="summary"></dl>
+          <label class="plug-pill" title="${S.plug.title(PLUGS[0]!.label)}">
+            <span class="plug-icon">${PLUGS[0]!.icon}</span>
+            <span class="plug-label">${S.plug.label}</span>
+            <select name="plug" aria-label="${S.plug.aria}">
+              ${PLUGS.map((plug) => `<option value="${plug.value}">${plug.short}</option>`).join('')}
+            </select>
+          </label>
           <section id="price" aria-labelledby="price-title" hidden>
             <h3 id="price-title">${S.price.title}</h3>
             <dl id="price-lines"></dl>
@@ -788,6 +799,30 @@ async function markLackingFonts(text: string): Promise<void> {
     // is in a script the font has in full, the card shows the text: Greek typed, Greek on Comfortaa.
     else el.textContent = beyondLatin(text) && !font.lazy && missing.length === 0 ? text : card.dataset.sample;
   }
+  placeFontCards();
+}
+
+/**
+ * Every card in its group, in the order of the registry; the fonts that cannot write the text go
+ * together in a closed row at the bottom, so that with a Greek or a Thai text the choice is the few
+ * fonts that have it and not fifteen cards that say they do not. The chosen font stays in view.
+ */
+function placeFontCards(): void {
+  const latin = document.querySelector<HTMLElement>('#fonts-latin')!;
+  const scripts = document.querySelector<HTMLElement>('#fonts-scripts')!;
+  const away = document.querySelector<HTMLDetailsElement>('#fonts-away')!;
+  const lacking = document.querySelector<HTMLElement>('#fonts-lacking')!;
+  for (const font of FONTS) {
+    const card = document.querySelector<HTMLElement>(`.font-card[data-font="${font.id}"]`);
+    if (!card) continue;
+    const aside = card.classList.contains('font-card--lacking') && font.id !== fontInput.value;
+    (aside ? lacking : font.script ? scripts : latin).append(card);
+  }
+  away.hidden = lacking.childElementCount === 0;
+  away.querySelector('summary')!.textContent = S.font.away(lacking.childElementCount);
+  latin.hidden = latin.childElementCount === 0;
+  scripts.hidden = scripts.childElementCount === 0;
+  document.querySelector<HTMLElement>('#fonts-scripts-title')!.hidden = scripts.hidden;
 }
 
 /** After a note about missing letters: the name of a font that has them all, if there is one. */
@@ -987,12 +1022,14 @@ const sheetBody = document.querySelector<HTMLElement>('.sheet-body')!;
 const sectionsBox = document.createElement('div');
 sectionsBox.className = 'sections';
 const sections = new Map<string, HTMLDetailsElement>();
+const OPEN_AT_START = new Set(['text', 'font', 'size']);
 for (const [id] of tools) {
   const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${id}"]`)!;
   const details = document.createElement('details');
   details.className = 'section';
   details.dataset.section = id;
-  details.open = true;
+  // The three everyone uses are open; the others open from their title or from the bar.
+  details.open = OPEN_AT_START.has(id);
   const summaryEl = document.createElement('summary');
   summaryEl.textContent = TITLES[id] ?? id;
   pane.hidden = false;
@@ -1472,8 +1509,10 @@ function showSupply(
   const box = bom?.assembly?.box ?? null;
   lastPower = { voltageV: volts, supplyA: amps, supply: model, box, warnings: [...warnings, ...(bom?.assembly?.boxWarnings ?? [])] };
   markBoxes(bom?.assembly?.boxesThatFit ?? null);
-  supply.hidden = false;
-  supply.textContent = model ? S.supply.pill(model.model.replace(/-P1J$/, ''), volts, model.amps) : S.supply.bare(volts, amps);
+  // On the preview only when the sign asks for more than the controller gives, in a few words; the
+  // model of the power supply is in the Order summary, where it is chosen.
+  supply.hidden = warnings.length === 0;
+  supply.textContent = S.supply.over(volts, amps);
   supply.href = model ? `parts.html#${model.family}` : 'parts.html#power-supplies';
   supply.classList.toggle('is-over', warnings.length > 0);
   const base = model ? S.supply.title(model.model, amps, volts) : S.supply.none(amps, volts);
@@ -1817,7 +1856,14 @@ function rememberTechLinks(): void {
 }
 rememberTechLinks();
 
+/** The three measurements of the chamfer make sense only with a chamfered edge. */
+function syncChamferFields(): void {
+  const square = techProfileInput.value === 'square';
+  for (const field of document.querySelectorAll<HTMLElement>('[data-chamfer]')) field.hidden = square;
+}
+
 function onTechChange(): void {
+  syncChamferFields();
   // `lastTech` stays at the previous values for the whole pass.
   for (const link of TECH_LINKS) {
     const from = techNumberInputs.get(link.from)!;
@@ -2244,6 +2290,7 @@ function applyOrder(order: SignOrderV4): void {
   restoreButton.disabled = !edited;
   sourceSegments = [];
   syncTracking();
+  syncChamferFields();
   rememberSource();
   syncSourceFields();
   syncFontSamples();
@@ -2405,5 +2452,6 @@ void (async () => {
 })();
 
 syncTracking();
+syncChamferFields();
 if (isDesktop()) openSheet('text');
 void showSign();

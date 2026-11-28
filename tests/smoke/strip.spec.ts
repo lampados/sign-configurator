@@ -21,6 +21,12 @@ test('Tech: the strip menu rewrites the measurements', async ({ page }) => {
   const figure = page.locator('#strip-figure svg');
   await expect(figure).toBeVisible();
 
+  // The measurements of the strip come from the model: they are not fields to fill in, and no field
+  // shows the name it has in the code.
+  await expect(stripW).toBeHidden();
+  await expect(stripT).toBeHidden();
+  await expect(page.locator('.pane[data-pane="tech"] .tech-field small')).toHaveCount(0);
+
   // Nothing is left of the hinges: the strip stands on the channel wall and bends on its own.
   await expect(page.locator('input[name="tech-HINGE_PITCH"]')).toHaveCount(0);
   await expect(page.locator('input[name="tech-HINGE_MAX_DEG"]')).toHaveCount(0);

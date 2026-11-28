@@ -31,6 +31,12 @@ export interface TechField {
   min: number;
   max: number;
   step: number;
+  /**
+   * The field is in the page but not shown: the value is set by something else (the strip model sets
+   * the strip measurements, the 3-pin clip connector has fixed ones). An opened design can still
+   * carry it, Reset restores it, and the order summary lists it when it is not the default.
+   */
+  hidden?: boolean;
 }
 
 export interface TechGroup {
@@ -44,8 +50,8 @@ export const TECH_GROUPS: readonly TechGroup[] = [
     id: 'strip',
     title: 'LED strip',
     fields: [
-      { key: 'STRIP_W', label: 'Strip width', unit: 'mm', min: 1, max: 20, step: 0.1 },
-      { key: 'STRIP_T', label: 'Strip thickness', unit: 'mm', min: 0.2, max: 6, step: 0.1 },
+      { key: 'STRIP_W', label: 'Strip width', unit: 'mm', min: 1, max: 20, step: 0.1, hidden: true },
+      { key: 'STRIP_T', label: 'Strip thickness', unit: 'mm', min: 0.2, max: 6, step: 0.1, hidden: true },
     ],
   },
   {
@@ -63,9 +69,9 @@ export const TECH_GROUPS: readonly TechGroup[] = [
     id: 'wires',
     title: 'Connectors',
     fields: [
-      { key: 'CONNECTOR_L', label: 'Connector length', unit: 'mm', min: 4, max: 40, step: 0.5 },
-      { key: 'CONNECTOR_W', label: 'Connector width', unit: 'mm', min: 2, max: 20, step: 0.5 },
-      { key: 'WIRE_SLOT_L', label: 'End clearance', unit: 'mm', min: 0.5, max: 30, step: 0.1 },
+      { key: 'CONNECTOR_L', label: 'Connector length', unit: 'mm', min: 4, max: 40, step: 0.5, hidden: true },
+      { key: 'CONNECTOR_W', label: 'Connector width', unit: 'mm', min: 2, max: 20, step: 0.5, hidden: true },
+      { key: 'WIRE_SLOT_L', label: 'End clearance', unit: 'mm', min: 0.5, max: 30, step: 0.1, hidden: true },
     ],
   },
   {

@@ -1058,6 +1058,24 @@ what is marked above: indicative price, backgrounds and dimensions of the previe
 quote (12.8) and the "Info" panel (12.9). The other parameters of §3 (besides those of the
 Tech tool) and of §13 stay in admin only.
 
+**As it is today (28 November 2026), after an audit of the page.** The sheet had grown to more than
+five screens on a desktop. What changed, where it differs from the text above:
+
+- **Sections**: Text, Font and Size are open at the start; the others are closed and open from
+  their title or from the bar. No order is imposed: every tool is one tap away.
+- **Font**: two groups, the Latin fonts and "Other scripts". When the typed text is not plain, the
+  fonts that cannot write it move together into a closed row under the cards ("12 fonts without
+  these letters"), still there to be chosen; the chosen font stays in view.
+- **Tech**: no field shows its name in the code. The strip measurements (`STRIP_W`, `STRIP_T`) come
+  from the strip model and the connector ones (`CONNECTOR_L`, `CONNECTOR_W`, `WIRE_SLOT_L`) are
+  those of the 3-pin clip: they are in the page but not shown (`hidden` in `techParams.ts`), an
+  opened design can still carry them and Reset restores them. The three chamfer fields appear only
+  with a chamfered edge profile, which is now the first field of its group.
+- **Preview**: under the name only the invitation to support the project; version, GitHub and WLED
+  credits are at the bottom of More. The plug is chosen in the Order panel. The power supply pill
+  appears only when the sign asks for more than the controller gives, in a few words; the model is
+  in the Order summary.
+
 ### 12.3 Preview in a setting
 
 - Selectable walls: the neutral grey of §5, white plaster, bricks, dark wall. They are patterns

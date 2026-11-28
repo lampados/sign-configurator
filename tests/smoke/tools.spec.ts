@@ -24,34 +24,34 @@ for (const viewport of [
     await page.goto('index.html', { waitUntil: 'load' });
     await expect(page.locator('input[name="text"]')).toHaveValue('Ciao');
     await expect(page.locator('#preview-status')).toContainText('LED');
-    const supply = page.locator('#preview-supply');
-    await expect(supply).toBeVisible();
-    await expect(supply).toContainText('5 V');
-    await expect(supply).toContainText(/\d+ A/);
+    // "Ciao" is within what the controller gives: no power pill on the preview, and no plug there.
+    await expect(page.locator('#preview-supply')).toBeHidden();
+    await expect(page.locator('.stage-wrap select[name="plug"]')).toHaveCount(0);
+    // Under the name only the invitation to support the project: the credits are in More.
+    await expect(page.locator('.brand')).not.toContainText('designed by');
     const corners = await page.evaluate(() => {
       const led = document.querySelector('#preview-status')!.getBoundingClientRect();
-      const psu = document.querySelector('#preview-supply')!.getBoundingClientRect();
       const stage = document.querySelector('.stage-wrap')!.getBoundingClientRect();
-      return { ledLeft: led.left, psuRight: psu.right, stageLeft: stage.left, stageRight: stage.right };
+      return { ledLeft: led.left, stageLeft: stage.left };
     });
-    expect(corners.ledLeft).toBeLessThan(corners.psuRight);
-    expect(corners.psuRight).toBeGreaterThan(corners.stageRight - 24);
     expect(corners.ledLeft).toBeLessThan(corners.stageLeft + 24);
     await expectNoScroll(page);
 
     if (viewport.mobile) {
       await expect(page.locator('.pane:visible')).toHaveCount(0);
     } else {
-      // All the tools in the open, one below the other.
-      await expect(page.locator('.pane:visible')).toHaveCount(TOOLS.length);
-      await expect(page.locator('.section[open]')).toHaveCount(TOOLS.length);
+      // The three everyone uses are open; the others wait closed, one below the other.
+      await expect(page.locator('.section')).toHaveCount(TOOLS.length);
+      await expect(page.locator('.pane:visible')).toHaveCount(3);
+      await expect(page.locator('.section[open]')).toHaveCount(3);
+      for (const open of ['text', 'font', 'size']) await expect(page.locator(`.section[data-section="${open}"]`)).toHaveAttribute('open', '');
     }
 
     for (const tool of TOOLS) {
       await page.locator(`[data-tool="${tool}"]`).click();
       const section = page.locator(`.section[data-section="${tool}"]`);
       await expect(section).toHaveAttribute('open', '');
-      await expect(section.locator('summary')).toBeInViewport();
+      await expect(section.locator('> summary')).toBeInViewport();
       await expect(page.locator(`[data-tool="${tool}"]`)).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.pane[data-pane="request"]')).toBeHidden();
       await expectNoScroll(page);
@@ -68,6 +68,9 @@ for (const viewport of [
     await expect(page.locator('input[name="heightMm"]')).toHaveValue('180');
     await page.locator('#open-request').click();
     await expect(page.locator('#summary')).toContainText('18 cm');
+    // Plug and power supply are where the order is: in this panel.
+    await expect(page.locator('#summary')).toContainText('Power supply');
+    await expect(page.locator('.pane[data-pane="request"] select[name="plug"]')).toBeVisible();
     await expect(page.locator('.pane:visible')).toHaveCount(1);
     await expect(page.locator('.pane:visible')).toHaveAttribute('data-pane', 'request');
     await expectNoScroll(page);
