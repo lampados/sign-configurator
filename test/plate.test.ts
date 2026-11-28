@@ -227,7 +227,7 @@ describe('backdrop', () => {
     expect(withPlate.bom.plate?.shape).toBe('contour');
     // The STLs of the sign do not change with the backdrop.
     expect(withPlate.housingMesh.triVerts.length).toBe(none.housingMesh.triVerts.length);
-  });
+  }, 60_000);
 
   it('carries over the round holes of the housing: same point, same diameter, ends and path', async () => {
     const wasm = await getManifold();

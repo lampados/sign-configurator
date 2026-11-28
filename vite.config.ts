@@ -69,5 +69,7 @@ export default defineConfig(({ command, isPreview, mode }) => ({
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',
+    // One process per test file: the timing tests read the CPU time of their own process (test/cpuTime.ts).
+    pool: 'forks',
   },
 }));

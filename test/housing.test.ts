@@ -12,6 +12,7 @@ import { sourceFromPaths } from '../src/geometry/segment';
 import { buildStrip } from '../src/geometry/strip';
 import type { FontBytesReader } from '../src/fonts/loadFont';
 import { generateSign } from '../src/worker/generate';
+import { cpuMs } from './cpuTime';
 
 const readPublic: FontBytesReader = async (file) => {
   const b = await readFile(`public/${file}`);
@@ -530,23 +531,24 @@ describe('corner pocket', () => {
 });
 
 describe('generate', () => {
-  it('an 8-letter word is manifold and stays under 3 seconds', async () => {
-    const t0 = performance.now();
-    const result = await generateSign(
-      {
-        schemaVersion: 2,
-        generatorVersion: '0.2.0',
-        source: { kind: 'text', text: 'Torinese', fontId: 'sacramento' },
-        heightMm: 100,
-        color: '#ff2fd6',
-        params: {},
-        paths: null,
-        crossings: [],
-      },
-      readPublic,
+  it('an 8-letter word is manifold and stays under 3 seconds of CPU', async () => {
+    const { ms, result } = await cpuMs(() =>
+      generateSign(
+        {
+          schemaVersion: 2,
+          generatorVersion: '0.2.0',
+          source: { kind: 'text', text: 'Torinese', fontId: 'sacramento' },
+          heightMm: 100,
+          color: '#ff2fd6',
+          params: {},
+          paths: null,
+          crossings: [],
+        },
+        readPublic,
+      ),
     );
-    const elapsed = performance.now() - t0;
-    expect(elapsed).toBeLessThan(3000);
+    // CPU time: the wall clock doubled inside the parallel suite (test/cpuTime.ts). Alone: about 1.5 s.
+    expect(ms).toBeLessThan(3000);
     expect(result.housingMesh.triVerts.length).toBeGreaterThan(12);
     expect(result.diffuserMesh.triVerts.length).toBeGreaterThan(0);
     // Every open segment has two slots, minus those merged into pockets. The "dot" dot has none.
@@ -565,5 +567,5 @@ describe('generate', () => {
       housing.delete();
       diffuser.delete();
     }
-  }, 15_000);
+  }, 120_000);
 });

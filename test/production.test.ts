@@ -10,6 +10,7 @@ import type { Point } from '../src/geometry/rasterize';
 import { sourceFromPaths } from '../src/geometry/segment';
 import { buildStrip } from '../src/geometry/strip';
 import { generateSign } from '../src/worker/generate';
+import { cpuMs } from './cpuTime';
 
 // The geometry the housing still makes without a connector size: round holes at the ends and along the
 // path, and a strip that takes 40° per hinge, so a 90° cusp splits it and makes a pocket.
@@ -122,27 +123,28 @@ describe('production geometry', () => {
     }
   });
 
-  it('Ciao Torino stays within time: Sacramento under 4 s, Neonderthaw under 8', async () => {
+  it('Ciao Torino stays within time: Sacramento under 4 s of CPU, Neonderthaw under 8', async () => {
     for (const fontId of ['sacramento', 'neonderthaw']) {
-      const t0 = performance.now();
-      const result = await generateSign(
-        {
-          schemaVersion: 2,
-          generatorVersion: '0.2.0',
-          source: { kind: 'text', text: 'Ciao Torino', fontId },
-          heightMm: 100,
-          color: '#ff2fd6',
-          params: {},
-          paths: null,
-          crossings: [],
-        },
-        readPublic,
+      const { ms, result } = await cpuMs(() =>
+        generateSign(
+          {
+            schemaVersion: 2,
+            generatorVersion: '0.2.0',
+            source: { kind: 'text', text: 'Ciao Torino', fontId },
+            heightMm: 100,
+            color: '#ff2fd6',
+            params: {},
+            paths: null,
+            crossings: [],
+          },
+          readPublic,
+        ),
       );
-      // Neonderthaw has two strips per tube: on its own it takes around 3 s.
-      // The ceiling is higher because the suite runs in parallel. Sacramento was at 3 s: inside the full
-      // suite it measured 3.0–3.2 s on 18 and 19 November 2026, so the ceiling is 4 s. Alone it must
-      // still be well under 3 s (SPEC §5): if it is not, the generator got slower.
-      expect(performance.now() - t0).toBeLessThan(fontId === 'neonderthaw' ? 8000 : 4000);
+      // CPU time, not the wall clock: the suite runs in parallel and the clock measured the load of the
+      // machine (test/cpuTime.ts). Alone Sacramento takes about 2 s and Neonderthaw, with two strips
+      // per tube, about 3 s: the ceilings leave room for a slower machine, not for a slower generator
+      // (SPEC §5: well under 3 s for Sacramento).
+      expect(ms).toBeLessThan(fontId === 'neonderthaw' ? 8000 : 4000);
       expect(result.centerlines.length).toBeGreaterThan(0);
       expect(result.housingMesh.triVerts.length).toBeGreaterThan(12);
       expect(result.diffuserMesh.triVerts.length).toBeGreaterThan(0);
@@ -157,5 +159,5 @@ describe('production geometry', () => {
         diffuser.delete();
       }
     }
-  }, 20_000);
+  }, 120_000);
 });
