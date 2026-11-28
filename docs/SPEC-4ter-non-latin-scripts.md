@@ -6,7 +6,9 @@ the configurator.
 
 **Status**: Chinese and Japanese are **measured and integrated** (14 November 2026). **Cyrillic** has been
 integrated since 17 November 2026: see "Cyrillic" below. **Hindi** (Devanagari) has been integrated since
-18 November 2026, and is the first script that goes through harfbuzzjs: see "Hindi" below.
+18 November 2026, and is the first script that goes through harfbuzzjs: see "Hindi" below. **Thai** has been
+integrated since 28 November 2026, through the same engine: see "Thai" below. **Turkish** needs no font of
+its own: see "Turkish" below.
 
 **Arabic and Hebrew are postponed.** Fonts are not enough: Arabic changes the shape of every letter
 according to its position in the word, and in both scripts the visual order must be computed
@@ -23,6 +25,7 @@ Phase 0, variation of the stroke width on the skeleton (limit 25 %):
 | LXGW WenKai Light | 30–37 % | **rejected**: the brush modulates the stroke too much |
 | Comfortaa Light | 6–11 % | adopted for Cyrillic |
 | Poppins Light | within 25 % (test) | adopted for Hindi |
+| Kanit Light | 13–24 % | adopted for Thai |
 | Mukta ExtraLight | — | **rejected**: teardrop terminals, they leave hooks in the skeleton |
 
 The files are subsets (GB 2312 and Shift-JIS) of about 2.5 MB each, instead of 18 and 27 MB: see
@@ -39,6 +42,7 @@ One font per script, all SIL OFL, all `kind: "outline"`, `stripMode: "centerline
 | Chinese (simplified) | `noto-sans-sc` | **Noto Sans SC** Light | uniform stroke, covers all everyday Chinese, pairs with M PLUS Rounded | — |
 | Cyrillic | `comfortaa` | **Comfortaa** Light | geometric, round terminals, constant stroke; it also has Latin | Neucha (handwritten) |
 | Hindi (Devanagari) | `poppins` | **Poppins** Light | geometric, constant stroke, clean terminals; it also has Latin | — |
+| Thai | `kanit` | **Kanit** Light | loopless, constant stroke, fewest strip pieces of the four tried; it also has Latin | Noto Sans Thai Looped (traditional, with loops) |
 | Japanese (kana + kanji) | `mplus-rounded` | **M PLUS Rounded 1c** Light | round terminals and constant stroke: it already is the shape of a tube | Klee One (pen) |
 | Arabic | `playpen-arabic` | **Playpen Sans Arabic** Light | handwriting, monoline, it also has Latin | Lemonada |
 | Hebrew | `playpen-hebrew` | **Playpen Sans Hebrew** Light | handwritten cursive, same family as the Arabic | Varela Round |
@@ -59,7 +63,7 @@ New fields, with defaults that leave the four Latin fonts unchanged:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `script` | `"latin"` | `"latin"` \| `"han"` \| `"japanese"` \| `"cyrillic"` \| `"devanagari"` \| `"arabic"` \| `"hebrew"` |
+| `script` | `"latin"` | `"latin"` \| `"han"` \| `"japanese"` \| `"cyrillic"` \| `"devanagari"` \| `"thai"` \| `"arabic"` \| `"hebrew"` |
 | `direction` | `"ltr"` | `"ltr"` \| `"rtl"` |
 | `shaper` | `"opentype"` | `"opentype"` (as today) \| `"harfbuzz"` |
 | `heightGlyph` | `"H"` | glyph that defines the height the customer asks for |
@@ -114,6 +118,73 @@ in the wrong place.
   crossing, not two close strokes: the warning does not block, but the height suggested there is not reliable.
 - **Loading**: it is not `lazy`; the thumbnail is drawn in the font itself ("नमस्ते"), shaped by the
   browser.
+
+### Thai
+
+It is written left to right and the consonants do not join, but a syllable is not one box: vowel
+signs and tone marks sit **above and below** the consonant, a tone mark stacks on top of a vowel
+sign, and both move aside when the consonant has an ascender (ป, ฝ, ฟ). `forEachGlyph` of opentype.js
+would draw every mark at its default place, on top of the letter next to it.
+
+- **Font**: Kanit Light, original static file (171 KB), with its Latin: "Ciao รัก" is a single sign
+  in a single font. Loopless: the heads of the letters are plain strokes, not small rings.
+- **Trial** (27 November 2026), "มนุษย์" at 120 mm through the whole pipeline, default strip:
+
+  | Font | Strip pieces | LEDs | Minimum height asked | Latin |
+  |---|---|---|---|---|
+  | Kanit Light | 9 | 168 | none | yes |
+  | Prompt Light | 10 | 173 | 131 mm | yes |
+  | Noto Sans Thai Light | 11 | 175 | 140 mm | no |
+  | Noto Sans Thai Looped Light | 14 | 265 | 162 mm | no |
+
+  All four are SIL OFL without a reserved name. The looped design is the traditional one and stays
+  the fallback, should a second Thai font be asked for: it costs about 55 % more LEDs.
+- **Shaping**: `shaper: "harfbuzz"`, as for Hindi. The line is split into runs per script
+  (`scriptRuns`): Thai runs go to harfbuzz with script `Thai` and language `th`, Devanagari runs with
+  `Deva` and `hi`, the rest is guessed. Without this the marks of "Ciao รัก" would follow the Latin
+  rules, that is none.
+- **Height**: `heightGlyph` ก, the top of the consonants (the others are within 2 % of it). Marks
+  above rise by another 40 %, 85 % when a tone mark stacks on a vowel sign; vowels below hang 45 % under
+  the baseline; ป, ฝ and ฟ rise by 27 %. The real
+  footprint is that of the bbox. The Latin "H" of Kanit is 17 % taller than ก.
+- **Groups**: `glyphs[].char` is the consonant with its marks ("นุ", "ย์"), on the leftmost glyph of the
+  group; coverage is per group.
+- **Geometry**: every mark is a detached component and becomes a strip piece of its own, like the
+  accent of "è" (§5, isolated marks). "มนุษย์" has 9 pieces: the four consonants, their inner strokes,
+  the vowel below and the mark above.
+- **Loading**: it is not `lazy`; the thumbnail is drawn in the font itself ("สวัสดี"), shaped by the
+  browser.
+- **Not tried**: Lao and the minority languages written in Thai script; the font has only Thai.
+
+### Turkish
+
+Turkish is Latin with six more letters (ç, ğ, ı, ö, ş, ü), their capitals and the dotted İ: it needs glyphs, not
+a new font or the shaper.
+
+- **Fonts that have them all**: Sacramento, Neonderthaw, Hershey Script Simplex, EMS Allure, Beon,
+  Pecita, Primer Print, and also Comfortaa, Poppins and Kanit.
+- **Fonts that stop before**: Compagnon Italic and Wire One lack ğ, ş and İ (and their other case).
+  The files are upstream and unchanged; the letter is left out, with the usual warning.
+- **Geometry**: the breve of ğ and the dots of ö, ü and İ are detached components and follow the
+  rules of the dot and of isolated marks (§5); the cedilla of ç and ş touches the letter and is a
+  branch of it. Dotless ı is the stem alone.
+- **No case change**: the text is never upper- or lowercased by the page, so i/İ and ı/I stay as typed.
+
+### Missing letters on the font cards
+
+A browser draws a letter the font lacks in another font, silently: the thumbnail of Wire One showed
+"ağaç" with a bold ğ that the sign would not have. So (`src/fonts/coverage.ts`):
+
+- When the typed text is not plain ASCII, every card whose font is not `lazy` is checked against
+  the same file the generator reads. A font that lacks letters shows them under its name ("no ğ",
+  at most four, then "…"; "none of these letters" if none is left), its thumbnail leaves them out
+  as the sign will, and it is dimmed. It can still be chosen.
+- A card with its own sample (Привет, नमस्ते, สวัสดี) keeps the sample and gets only the note.
+- The note next to the LED count names a font that has every letter: "… Sacramento has them all."
+  It is the first card that has them; for a text beyond Latin, the fonts of a script come first
+  (Kanit for Thai, not a Latin font that happens to carry it). Chinese and Japanese files are not
+  downloaded to answer: the script of the text points to them.
+- The parsers are loaded only when a text needs the check: "Ciao" never asks for them.
 
 ### Text shaping
 
@@ -224,5 +295,7 @@ goes up; no schema migration.
 - Other languages in Devanagari (Marathi, Nepali, Sanskrit): the font covers them, but the language passed
   to harfbuzz is always `hi` and some local forms may differ. Not tried.
 - Chinese: should the menu distinguish simplified and traditional, or is one font that covers both enough?
-- Korean, Greek, Thai: outside this section. Playpen Sans already covers Greek and Thai with the
-  same design, should they be needed. Comfortaa also has Greek: it is not tried.
+- Korean, Greek: outside this section. Playpen Sans already covers Greek with the
+  same design, should it be needed. Comfortaa also has Greek: it is not tried.
+- Thai has no spaces between words: a long line cannot be broken by the page. Not a problem today
+  (one line per sign).

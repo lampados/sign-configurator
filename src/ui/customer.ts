@@ -14,6 +14,7 @@ import type { EditSegment } from '../editor/paths';
 import { scalePaths } from '../editor/paths';
 import type { PathEditor } from '../editor/editor';
 import { FONTS, NO_LETTERS } from '../fonts/registry';
+import { fontWithAll, missingLetters, plainText } from '../fonts/coverage';
 import {
   DEFAULT_CUSTOMER,
   MOUNT_CHOICES,
@@ -93,6 +94,7 @@ const fontCards = FONTS.map((font, index) => `
   <button type="button" class="font-card" data-font="${font.id}"${font.sample ? ` data-sample="${font.sample}"` : ''} aria-pressed="${index === 0 ? 'true' : 'false'}">
     <span class="font-sample"${font.kind === 'outline' && !font.lazy ? ` style="font-family:'${font.id}',sans-serif"` : ''}>${font.sample ?? 'Ciao'}</span>
     <span class="font-name">${font.name}</span>
+    <span class="font-lacks" hidden></span>
   </button>`).join('');
 const sizeChips = SIZES.map((size) => `
   <button type="button" class="size-chip" data-size="${size.heightMm}" aria-pressed="${size.id === 'M' ? 'true' : 'false'}">
@@ -717,6 +719,48 @@ function syncFontSamples(): void {
     const el = card.querySelector<HTMLElement>('.font-sample');
     if (el) el.textContent = card.dataset.sample ?? sample;
     card.setAttribute('aria-pressed', card.dataset.font === fontInput.value ? 'true' : 'false');
+  }
+  void markLackingFonts(sample);
+}
+
+let lackingRun = 0;
+/**
+ * A font that lacks a letter of the text says so on its card, and its thumbnail leaves the letter
+ * out as the sign will: otherwise the browser would draw it in another font, as if it were there.
+ */
+async function markLackingFonts(text: string): Promise<void> {
+  const run = ++lackingRun;
+  for (const card of document.querySelectorAll<HTMLButtonElement>('.font-card')) {
+    const font = FONTS.find((entry) => entry.id === card.dataset.font);
+    const el = card.querySelector<HTMLElement>('.font-sample');
+    const note = card.querySelector<HTMLElement>('.font-lacks');
+    if (!font || !el || !note) continue;
+    let missing: string[] = [];
+    // Plain letters are in every font; `lazy` files are not downloaded just to check.
+    if (!plainText(text) && !font.lazy) {
+      try {
+        missing = await missingLetters(font.id, text);
+      } catch {
+        // Without the file there is nothing to say: the generator will.
+      }
+      if (run !== lackingRun) return;
+    }
+    const left = Array.from(text).filter((ch) => !missing.includes(ch)).join('').trim();
+    note.hidden = missing.length === 0;
+    note.textContent = missing.length === 0 ? '' : left ? S.font.lacks(missing) : S.font.lacksAll;
+    card.classList.toggle('font-card--lacking', missing.length > 0);
+    // A card with its own sample (another script) keeps it: the note is enough.
+    if (!card.dataset.sample) el.textContent = left || '\u2014';
+  }
+}
+
+/** After a note about missing letters: the name of a font that has them all, if there is one. */
+async function fontHint(text: string, fontId: string): Promise<string> {
+  try {
+    const better = await fontWithAll(text, fontId);
+    return better ? ` ${S.status.tryFont(better.name)}` : '';
+  } catch {
+    return '';
   }
 }
 
@@ -1573,6 +1617,11 @@ async function showSign(): Promise<void> {
     });
     const extra = customerMessages([...notes, ...shown]).join(' ');
     showStatus(leds, extra);
+    if (!image && result.warnings.some((warning) => /^Character .* missing from /.test(warning))) {
+      void fontHint(text, fontInput.value).then((hint) => {
+        if (hint && id === request) showStatus(leds, extra + hint);
+      });
+    }
   } catch (err) {
     if (id !== request) return;
     // The font has none of these letters: it is not a fault, it says to change it.
@@ -1581,6 +1630,11 @@ async function showSign(): Promise<void> {
     lastQuote = null;
     showSize(null);
     status.textContent = noLetters ? S.status.noLetters : S.status.failed;
+    if (noLetters) {
+      void fontHint(text, fontInput.value).then((hint) => {
+        if (hint && id === request) status.textContent = S.status.noLetters + hint;
+      });
+    }
   }
 }
 

@@ -182,6 +182,11 @@ export const S = {
     box: 'Box',
     tooSmall: 'too small',
   },
+  /** On a font card, when the font lacks letters of the typed text. */
+  font: {
+    lacks: (letters: readonly string[]) => `no ${letters.slice(0, 4).join(' ')}${letters.length > 4 ? ' …' : ''}`,
+    lacksAll: 'none of these letters',
+  },
   size: {
     letter: 'Letter height',
     overall: (size: string) => `Whole sign: ${size}`,
@@ -250,6 +255,8 @@ export const S = {
     noInk: 'Nothing left at this threshold.',
     failed: 'Could not build this sign.',
     noLetters: 'This font has none of these letters: pick another one under Font.',
+    /** After one of the two notes about missing letters: a font that has every letter of the text. */
+    tryFont: (name: string) => `${name} has them all.`,
   },
   discard: 'Changing text, font or image discards your path edits. Continue?',
   editorBlocked: 'Fix or undo the marked paths.',

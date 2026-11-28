@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectClean, trackPage } from './guard';
 
-const NEW_FONTS = ['beon', 'pecita', 'compagnon-italic', 'primer-print', 'wire-one', 'comfortaa', 'poppins'];
+const NEW_FONTS = ['beon', 'pecita', 'compagnon-italic', 'primer-print', 'wire-one', 'comfortaa', 'poppins', 'kanit'];
 
 test('fonts: the thumbnails use their own font and the new ones generate a sign', async ({ page }) => {
   test.setTimeout(240_000);
@@ -84,5 +84,72 @@ test('Hindi: Poppins shapes the letters with harfbuzz, which arrives only when n
   await page.locator('input[name="text"]').fill('Ciao नमस्ते');
   await expect(status).toContainText('LED', { timeout: 60_000 });
   await expect(status).not.toContainText('letters');
+  expectClean(track.problems);
+});
+
+test('Thai: Kanit places the marks with harfbuzz, and a font without Thai names it', async ({ page }) => {
+  test.setTimeout(240_000);
+  const track = trackPage(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('index.html', { waitUntil: 'load' });
+  const status = page.locator('#preview-status');
+  await expect(status).toContainText('LED');
+
+  // Sacramento has no Thai: it says so, and names the font that has it.
+  await page.locator('input[name="text"]').fill('สวัสดี');
+  await expect(status).toContainText('none of these letters');
+  await expect(status).toContainText('Kanit has them all.');
+
+  await page.locator('[data-tool="font"]').click();
+  const card = page.locator('.font-card[data-font="kanit"]');
+  await expect(card.locator('.font-sample')).toHaveText('สวัสดี');
+  await expect(card.locator('.font-lacks')).toBeHidden();
+  await expect(page.locator('.font-card[data-font="sacramento"] .font-lacks')).toHaveText('none of these letters');
+  await card.click();
+  await expect(status).toContainText('LED', { timeout: 60_000 });
+  await expect(status).not.toContainText('letters');
+
+  // Thai and Latin together, in the same font.
+  await page.locator('input[name="text"]').fill('Ciao รัก');
+  await expect(status).toContainText('LED', { timeout: 60_000 });
+  await expect(status).not.toContainText('letters');
+  expectClean(track.problems);
+});
+
+test('Turkish: a font without ğ says so on its card and leaves it out of the thumbnail', async ({ page }) => {
+  test.setTimeout(240_000);
+  const track = trackPage(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('index.html', { waitUntil: 'load' });
+  const status = page.locator('#preview-status');
+  await expect(status).toContainText('LED');
+  await page.locator('[data-tool="font"]').click();
+
+  // "Ciao" is in every font: no card carries a note.
+  await expect(page.locator('.font-lacks:visible')).toHaveCount(0);
+
+  await page.locator('input[name="text"]').fill('ağaç');
+  await expect(status).toContainText('LED', { timeout: 60_000 });
+  await expect(status).not.toContainText('letters');
+  const sacramento = page.locator('.font-card[data-font="sacramento"]');
+  await expect(sacramento.locator('.font-sample')).toHaveText('ağaç');
+  await expect(sacramento.locator('.font-lacks')).toBeHidden();
+
+  // Wire One and Compagnon stop before ğ: the browser would draw it in another font.
+  for (const id of ['wire-one', 'compagnon-italic']) {
+    const card = page.locator(`.font-card[data-font="${id}"]`);
+    await expect(card.locator('.font-lacks')).toHaveText('no ğ');
+    await expect(card.locator('.font-sample')).toHaveText('aaç');
+  }
+  await expect(page.locator('.font-lacks:visible')).toHaveCount(2);
+
+  // Still a choice: the sign comes out without the letter, and the note names a font that has it.
+  await page.locator('.font-card[data-font="wire-one"]').click();
+  await expect(status).toContainText('lacks some of these letters', { timeout: 60_000 });
+  await expect(status).toContainText('Sacramento has them all.');
+
+  // Back to a plain text: the notes go away.
+  await page.locator('input[name="text"]').fill('Ciao');
+  await expect(page.locator('.font-lacks:visible')).toHaveCount(0);
   expectClean(track.problems);
 });

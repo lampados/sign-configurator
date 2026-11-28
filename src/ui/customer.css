@@ -675,6 +675,17 @@ input[name="text"] {
   font-size: 0.75rem;
 }
 
+.font-lacks {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+
+/* The font lacks a letter of the text: still a choice, but not the first one to offer. */
+.font-card--lacking .font-sample {
+  opacity: 0.45;
+}
+
 .sizes {
   display: flex;
   gap: 8px;

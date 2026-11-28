@@ -49,6 +49,10 @@ Last updated: November 2026.
   warnings and the names of the downloaded files.
 - Cutting the sign into parts that fit your printer's plate, set in Technical settings.
 - A menu of LED strips that fills in the measurements, with a scale drawing of each strip.
+- Thai (Kanit), with vowel signs and tone marks placed above and below the letters as they
+  should be. It also takes Latin: "Ciao รัก" is one sign.
+- Turkish letters (ç, ğ, ı, İ, ö, ş, ü) in ten of the fonts. A font that lacks a letter of your text
+  now says so on its card, and the page names a font that has it.
 - Hindi (Poppins), with letters that join and reorder as they should. It also takes Latin:
   "Ciao नमस्ते" is one sign.
 - A Cyrillic font (Comfortaa), which also takes Latin: "Ciao Привет" is one sign.

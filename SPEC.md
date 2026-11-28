@@ -1046,7 +1046,7 @@ The warnings of §5, §4bis and §5bis are for the admin. The customer sees only
 | minimum height (curves, merges) | "At this size the curves are too tight: from X cm up" + "set to X cm" | yes |
 | editor errors (§5bis: curves under R_MIN, merges, short segments) | marker on the path + "fix or undo" | yes |
 | backdrop beyond the laser bed (§13) | "The backdrop is larger than the maximum we cut: reduce size or margin" | yes |
-| character without a glyph | "This font does not have the character "ñ"" | no |
+| character without a glyph | "This font lacks some of these letters, so they were left out: pick another one under Font." plus the name of a font that has them all; the font card says which letters ("no ğ") | no |
 | low-resolution image | "Image not sharp enough for this size: up to X cm, or upload a larger one" | no |
 | uneven stroke | "Try the Outline mode" + button | no |
 | coverage under `COVERAGE_MIN` | "Some strokes stay poorly lit at this size" + recommended height | no |
