@@ -10,11 +10,9 @@ integrated since 17 November 2026: see "Cyrillic" below. **Hindi** (Devanagari) 
 integrated since 28 November 2026, through the same engine: see "Thai" below. **Turkish** needs no font of
 its own: see "Turkish" below.
 
-**Arabic and Hebrew are postponed.** Fonts are not enough: Arabic changes the shape of every letter
-according to its position in the word, and in both scripts the visual order must be computed
-(bidirectional algorithm). The shaping engine is already there, for Hindi (`src/fonts/shaper.ts`);
-what is missing is right-to-left order and the rules on dots and vowel marks. It blocks nothing: until then those scripts stay with the
-custom quote (§12.8). What follows about them is an outline, not yet a decision.
+**Arabic and Hebrew** have been integrated since 28 November 2026: see "Arabic and Hebrew" below. The
+outline that this section carried for them is replaced by what was built; where the two differ,
+the text below says so. **Not yet checked by someone who reads Arabic or Hebrew.**
 
 Phase 0, variation of the stroke width on the skeleton (limit 25 %):
 
@@ -26,6 +24,8 @@ Phase 0, variation of the stroke width on the skeleton (limit 25 %):
 | Comfortaa Light | 6–11 % | adopted for Cyrillic |
 | Poppins Light | within 25 % (test) | adopted for Hindi |
 | Kanit Light | 13–24 % | adopted for Thai |
+| Playpen Sans Arabic Light | within 25 % (test) | adopted for Arabic |
+| Varela Round, Playpen Sans Hebrew Light | within 25 % (test) | adopted for Hebrew, both |
 | Mukta ExtraLight | — | **rejected**: teardrop terminals, they leave hooks in the skeleton |
 
 The files are subsets (GB 2312 and Shift-JIS) of about 2.5 MB each, instead of 18 and 27 MB: see
@@ -45,7 +45,8 @@ One font per script, all SIL OFL, all `kind: "outline"`, `stripMode: "centerline
 | Thai | `kanit` | **Kanit** Light | loopless, constant stroke, fewest strip pieces of the four tried; it also has Latin | Noto Sans Thai Looped (traditional, with loops) |
 | Japanese (kana + kanji) | `mplus-rounded` | **M PLUS Rounded 1c** Light | round terminals and constant stroke: it already is the shape of a tube | Klee One (pen) |
 | Arabic | `playpen-arabic` | **Playpen Sans Arabic** Light | handwriting, monoline, it also has Latin | Lemonada |
-| Hebrew | `playpen-hebrew` | **Playpen Sans Hebrew** Light | handwritten cursive, same family as the Arabic | Varela Round |
+| Hebrew, square letters | `varela-round` | **Varela Round** | the letterforms of signs and print; round terminals, it also has Latin | Rubik |
+| Hebrew, handwriting | `playpen-hebrew` | **Playpen Sans Hebrew** Light | handwritten cursive, same family as the Arabic | — |
 
 - The TTFs go in `public/fonts/` with their `OFL.txt`. Reserved names: the original file is
   distributed, without changes to the design.
@@ -64,7 +65,7 @@ New fields, with defaults that leave the four Latin fonts unchanged:
 | Field | Default | Meaning |
 |---|---|---|
 | `script` | `"latin"` | `"latin"` \| `"han"` \| `"japanese"` \| `"cyrillic"` \| `"devanagari"` \| `"thai"` \| `"arabic"` \| `"hebrew"` |
-| `direction` | `"ltr"` | `"ltr"` \| `"rtl"` |
+| `features` | none | OpenType features switched on or off for the shaper, as harfbuzz writes them: `["-calt"]` |
 | `shaper` | `"opentype"` | `"opentype"` (as today) \| `"harfbuzz"` |
 | `heightGlyph` | `"H"` | glyph that defines the height the customer asks for |
 | `lazy` | `false` | `true`: the file is downloaded only when the font is chosen |
@@ -186,19 +187,83 @@ A browser draws a letter the font lacks in another font, silently: the thumbnail
   downloaded to answer: the script of the text points to them.
 - The parsers are loaded only when a text needs the check: "Ciao" never asks for them.
 
+### Arabic and Hebrew
+
+Both are written from right to left. Arabic letters also join, and each has up to four shapes
+according to its place in the word; Hebrew letters stand apart, with five final forms that are
+characters of their own and are already in the text.
+
+- **Fonts**: Playpen Sans Arabic Light for Arabic; for Hebrew two, because they are two ways of
+  writing: Varela Round (square letters, as on signs and in print) and Playpen Sans Hebrew Light
+  (cursive handwriting, the same family as the Arabic). All three carry Latin. The Playpen files are
+  static Light instances of the variable ones (`public/fonts/README.md`).
+- **Trial** (28 November 2026), "مرحبا" and "שלום" at 120 mm through the whole pipeline, default strip:
+
+  | Arabic | Strip pieces | LEDs | Minimum height asked | Dot of ب |
+  |---|---|---|---|---|
+  | Tajawal Light | 4 | 122 | none | lost |
+  | Almarai Light | 5 | 114 | none | lost |
+  | IBM Plex Sans Arabic Light | 5 | 94 | 132 mm | lost |
+  | Playpen Sans Arabic Light | 5 | 94 | none | lit |
+  | Lemonada Light | 7 | 142 | 135 mm | lit |
+  | Rubik Light | 5 | 90 | 129 mm | lost |
+
+  | Hebrew | Strip pieces | LEDs | Style |
+  |---|---|---|---|
+  | Varela Round | 5 | 136 | square, round terminals |
+  | Playpen Sans Hebrew Light | 4 | 145 | cursive handwriting |
+  | Heebo Light | 5 | 153 | square, sharp |
+  | Rubik Light | 5 | 146 | square, round |
+
+  The lost dots were round discs: see "Round dots" below. They are lit now in every font, so the
+  column no longer rules a font out.
+- **Shaping**: `shaper: "harfbuzz"`. Runs of Arabic go to harfbuzz with script `Arab` and language
+  `ar`, runs of Hebrew with `Hebr` and `he`. Lam and alef fuse into one glyph (لا).
+- **Right to left** (`visualRuns` in `src/fonts/shaper.ts`): the embedding levels of the Unicode
+  bidirectional algorithm come from `bidi-js` (12 KB, loaded with harfbuzz, only for the fonts that
+  ask for it). A script run is split where the level changes, each piece is shaped in its own
+  direction, and the pieces are put in visual order by rule L2. Within a right-to-left piece harfbuzz
+  already returns the glyphs from left to right. So in "שלום 2026" the number reads left to right
+  and is drawn to the left of the word; brackets are mirrored by harfbuzz.
+- **Base direction**: that of the first letter with a direction, as in a text field with
+  `dir="auto"` (which the text field of the page now has). "Ciao שלום" is a left-to-right line with
+  a Hebrew word; "שלום Ciao" a right-to-left line with a Latin word, drawn on the left. This replaces
+  the outline, which took the direction from the font: no `direction` field in the registry.
+- **Always the same letter**: Playpen Sans rotates four drawings of every letter (`calt`), so that
+  handwriting does not look typed. It is switched off (`features: ["-calt"]`): on a sign a letter is
+  always the same and does not change when another letter of the word does. Joining forms are other
+  features (`init`, `medi`, `fina`, `rlig`) and stay on. The thumbnails switch it off in CSS too.
+- **Height**: `heightGlyph` ا for Arabic (ل is as tall; the Latin "H" of the font too). For Hebrew ה:
+  ל rises 24–41 % above it, final letters hang below. The real footprint is that of the bbox.
+- **Dots**: in Playpen Sans Arabic two dots are written as a dash and three as a caret, as by hand:
+  each group is one short stroke and becomes one strip piece (§5, isolated marks). A test checks
+  that no component of the drawing, for every dotted letter, is left without an LED.
+- **Vowel marks** (harakat, niqqud): they are drawn where harfbuzz puts them and lit like the other
+  marks, one LED each. The outline removed them with a warning; they are few on a sign and whoever
+  types them wants them. They make many small pieces: the price says so.
+- **Groups**: `glyphs[].char` is the letter, or the fused group (لا), listed from left to right as
+  drawn: "مرحبا" is ا ب ح ر م.
+- **Geometry**: the stroke that joins Arabic letters is continuous, as in Sacramento; letters that do
+  not join the next one (ا د ذ ر ز و) break the word into pieces. The direction of the segments
+  (DIN → DOUT) stays "smaller x, then smaller y": it is wiring, not reading. DXF from the back: no change.
+- **Not done**: Persian and Urdu forms (the font has the letters, the language passed is always
+  `ar`); Yiddish; kashida. Not tried.
+
+### Round dots
+
+A dot drawn as a full disc (the dot of "i" in Comfortaa, Beon, Poppins and M PLUS Rounded, the dots
+of ö and ё, "!" and "?", the dots of most Arabic fonts) thins down to one pixel: a node with no
+edge, which the graph dropped without a warning, so the dot was not in the sign. Since 28 November
+2026 `trace` (`src/geometry/graph.ts`) turns such a node into the smallest closed loop; from there it
+is a dot like the ring-shaped one of Sacramento and follows `I_DOT_MODE`: a piece of its own with
+one LED. The admin warning "Dot smaller than the LED pill" tells when the pill is larger than the
+drawing.
+
 ### Text shaping
 
 - **Normalization**: the text of the order is NFC, in **logical order** (as it was typed).
   The visual order is computed by the pipeline, never the saved order.
-- **Arabic**: letters change shape according to position (initial, medial, final, isolated) and
-  join. `forEachGlyph` of opentype.js is not enough. With `shaper: "harfbuzz"` the line goes through
-  **harfbuzzjs**, as Hindi already does: it returns glyphs, advances and offsets; the contours are
-  then read from the same TTF.
-- **Hebrew**: no joining, only right-to-left direction and final forms already in the text.
-  Same `shaper`, to have a single RTL path.
-- **Bidi**: a line can contain numbers or Latin words inside an RTL text. The visual order follows
-  the Unicode bidirectional algorithm (levels from harfbuzz or from `bidi-js`). The base direction is that
-  of the chosen font.
+- **Arabic, Hebrew, bidirectional lines**: see "Arabic and Hebrew" above.
 - **Chinese and Japanese**: `shaper: "opentype"`, one glyph per character, horizontal from left to
   right. Vertical writing: out of scope.
 - **Missing character**: the rule of §5 [A] stays (warning with U+XXXX, character skipped). No automatic
@@ -229,17 +294,8 @@ The height the customer asks for cannot be the top of the "H". `heightGlyph` per
   - solder joints, segments and price (§12.5) grow with the number of strokes; the controller limits
     (§2) are reached sooner.
   An understandable constraint is added (§12.4): "This character needs at least N cm".
-- **Arabic dots** (nuqta) and **the dot of the yod / inner Hebrew dots**: they are small disconnected
-  components, like the dot of the *i*. They follow `I_DOT_MODE` without a new case. In Arabic, however, dots
-  distinguish letters (ب ت ث): `"omit"` is **forbidden** for `script: "arabic"`; if a dot is not
-  lit it becomes `"unlit"` (raised shape), it never disappears.
-- **Vowels and marks** (Arabic harakat, Hebrew niqqud): in v1 they are removed from the text before [A], with a
-  warning to the customer. Shadda and hamza stay: they are part of the letter.
-- **Joined Arabic**: the baseline that joins the letters is a continuous stroke, as in Sacramento.
-  Letters that do not join to the left (ا د ذ ر ز و) break the word: they are separate segments.
-- **Direction of the segments** (DIN → DOUT): it stays "smaller x, then smaller y" for RTL too. Direction is a
-  matter of wiring, not of reading.
-- **DXF from the back**: no change; the mirror in X holds as for Latin.
+- **Arabic and Hebrew**: dots, vowel marks, joined strokes and direction of the segments are in
+  "Arabic and Hebrew" above.
 
 ### Loading
 
@@ -259,7 +315,8 @@ measured). With `lazy: true`:
   (中文, 日本語, العربية, עברית).
 - If the typed text contains characters of a script that the chosen font does not have, the page
   **suggests** the right font with one tap; it does not change it by itself.
-- The text field has `dir="auto"`. The initial example changes with the font: 你好, こんにちは, مرحبا, שלום.
+- The text field has `dir="auto"`. The initial example does not change with the font: the card
+  of the font shows a sample in its script (中文, 日本語, مرحبا, שלום).
 - The path editor (§5bis) works without changes: it works on segments, not on letters.
 - §12.8: scripts not listed, vertical text and multiple lines stay with the custom quote.
 
@@ -274,7 +331,7 @@ goes up; no schema migration.
    400 mm. What to look at: stroke width (variation), spurious branches, number of segments, minimum
    height, coverage. Here the font is confirmed or the fallback is taken.
 1. Extended registry + `heightGlyph` + `lazy` loading. Chinese and Japanese already work here.
-2. `shaper: "harfbuzz"` + bidi. Hebrew, then Arabic.
+2. `shaper: "harfbuzz"` + bidi. Hindi, Thai, then Arabic and Hebrew together.
 3. Customer page: groups by script, font suggestion, constraints and messages.
 
 ### Tests
@@ -285,7 +342,7 @@ goes up; no schema migration.
 - Hebrew: "שלום" has the final mem on the left; "שלום 2026" keeps the number in LTR order.
 - 永 at 300 mm: 5 segments, no branch shorter than the stroke, same topology at 8, 10 and 12 px/mm.
 - Byte-for-byte determinism of [A] for the four words, in Node and in the worker.
-- Arabic dot under R_MIN: never `"omit"`.
+- Arabic: no component of the drawing without an LED, for every letter with dots.
 - Smoke: choosing a `lazy` font the page gives no network errors and the 2D arrives.
 
 ### Open questions

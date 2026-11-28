@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { expectClean, trackPage } from './guard';
 
-const NEW_FONTS = ['beon', 'pecita', 'compagnon-italic', 'primer-print', 'wire-one', 'comfortaa', 'poppins', 'kanit'];
+const NEW_FONTS = ['beon', 'pecita', 'compagnon-italic', 'primer-print', 'wire-one', 'comfortaa', 'poppins', 'kanit', 'playpen-arabic', 'varela-round', 'playpen-hebrew'];
 
 test('fonts: the thumbnails use their own font and the new ones generate a sign', async ({ page }) => {
   test.setTimeout(240_000);
@@ -151,5 +151,44 @@ test('Turkish: a font without ğ says so on its card and leaves it out of the th
   // Back to a plain text: the notes go away.
   await page.locator('input[name="text"]').fill('Ciao');
   await expect(page.locator('.font-lacks:visible')).toHaveCount(0);
+  expectClean(track.problems);
+});
+
+test('Arabic and Hebrew: right to left, in their fonts, and a font without them names one', async ({ page }) => {
+  test.setTimeout(240_000);
+  const track = trackPage(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('index.html', { waitUntil: 'load' });
+  const status = page.locator('#preview-status');
+  await expect(status).toContainText('LED');
+  const text = page.locator('input[name="text"]');
+  // The field follows the direction of what is typed.
+  await expect(text).toHaveAttribute('dir', 'auto');
+
+  await text.fill('مرحبا');
+  await expect(status).toContainText('none of these letters');
+  await expect(status).toContainText('Playpen Sans Arabic has them all.');
+  await page.locator('[data-tool="font"]').click();
+  const arabic = page.locator('.font-card[data-font="playpen-arabic"]');
+  await expect(arabic.locator('.font-sample')).toHaveText('مرحبا');
+  await arabic.click();
+  await expect(status).toContainText('LED', { timeout: 60_000 });
+  await expect(status).not.toContainText('letters');
+  // A number and a Latin word in the same line.
+  await text.fill('مرحبا 2026 Ciao');
+  await expect(status).toContainText('LED', { timeout: 60_000 });
+  await expect(status).not.toContainText('letters');
+
+  await text.fill('שלום');
+  await expect(status).toContainText('none of these letters');
+  await expect(status).toContainText('Varela Round has them all.');
+  for (const id of ['varela-round', 'playpen-hebrew']) {
+    const card = page.locator(`.font-card[data-font="${id}"]`);
+    await expect(card.locator('.font-sample')).toHaveText('שלום');
+    await expect(card.locator('.font-lacks')).toBeHidden();
+    await card.click();
+    await expect(status).toContainText('LED', { timeout: 60_000 });
+    await expect(status).not.toContainText('letters');
+  }
   expectClean(track.problems);
 });

@@ -65,6 +65,36 @@ It is the static `Kanit-Light.ttf` (version 2.000) from
 and tone marks are placed above and below the consonants, so this font is laid out by `harfbuzzjs`
 like Poppins.
 
+## Arabic and Hebrew
+
+All three carry Latin in the same design, so a sign can mix it with Arabic or Hebrew. They are laid
+out by `harfbuzzjs` (Arabic letters join and change shape; both scripts run from right to left), and
+the order of mixed lines comes from `bidi-js`.
+
+| Folder | Font | Author | Licence |
+|---|---|---|---|
+| `PlaypenSansArabic` | Playpen Sans Arabic Light | TypeTogether | OFL |
+| `PlaypenSansHebrew` | Playpen Sans Hebrew Light | TypeTogether | OFL |
+| `VarelaRound` | Varela Round | Joe Prince, Avraham Cornfeld | OFL, reserved name: no subset |
+
+`VarelaRound-Regular.ttf` is the upstream file from
+[google/fonts `ofl/varelaround`](https://github.com/google/fonts/tree/main/ofl/varelaround),
+unchanged.
+
+The two Playpen Sans files are **static Light instances** of the upstream variable files
+([`ofl/playpensansarabic`](https://github.com/google/fonts/tree/main/ofl/playpensansarabic),
+[`ofl/playpensanshebrew`](https://github.com/google/fonts/tree/main/ofl/playpensanshebrew)),
+version 2.000: `opentype.js` ignores the weight axis and would read the wrong master (see below).
+The licence reserves no font name, so an instance may keep it. The design is untouched and the
+internal name table still says "Regular". To rebuild one, with `fonttools` installed:
+
+```sh
+python -m fontTools.varLib.instancer "PlaypenSansArabic[wght].ttf" wght=300 -o PlaypenSansArabic-Light.ttf
+```
+
+Playpen Sans rotates four drawings of every letter (the `calt` feature). The configurator turns it
+off (`features: ["-calt"]` in the registry): on a sign a letter is always the same.
+
 ## CJK: subsets
 
 The Chinese and Japanese fonts are **subsets** of the upstream releases, cut down to the everyday

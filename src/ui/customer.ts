@@ -244,7 +244,7 @@ app.innerHTML = `
       </header>
       <div class="sheet-body">
         <div class="pane" data-pane="text" hidden>
-          <input name="text" value="Ciao" autocomplete="off" aria-label="${S.textAria}">
+          <input name="text" value="Ciao" dir="auto" autocomplete="off" aria-label="${S.textAria}">
         </div>
         <div class="pane" data-pane="font" hidden>
           <div class="font-row">${fontCards}</div>

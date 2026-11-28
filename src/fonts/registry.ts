@@ -21,7 +21,7 @@ export type StripMode = 'centerline' | 'walls';
 export type FontKind = 'outline' | 'stroke';
 
 /** Script of the font (SPEC §4ter): it decides the glyph that gives the height the customer asks for. */
-export type FontScript = 'latin' | 'han' | 'japanese' | 'cyrillic' | 'devanagari' | 'thai';
+export type FontScript = 'latin' | 'han' | 'japanese' | 'cyrillic' | 'devanagari' | 'thai' | 'arabic' | 'hebrew';
 
 export interface FontEntry {
   id: string;
@@ -47,15 +47,22 @@ export interface FontEntry {
   script?: FontScript;
   /**
    * Who lays out the glyphs. Absent: opentype.js, one glyph per character. `harfbuzz` for
-   * scripts that fuse and reorder letters (Devanagari) or stack marks above and below them (Thai):
-   * see `src/fonts/shaper.ts`.
+   * scripts that fuse and reorder letters (Devanagari), stack marks above and below them (Thai),
+   * join them (Arabic) or run from right to left (Arabic, Hebrew): see `src/fonts/shaper.ts`.
    */
   shaper?: 'harfbuzz';
+  /**
+   * OpenType features switched on or off for the shaper, as harfbuzz writes them ("-calt").
+   * Playpen Sans rotates four drawings of every letter (`calt`): on a sign a letter must always be
+   * the same, and must not change when another letter of the word does.
+   */
+  features?: readonly string[];
   /**
    * Glyph that defines the height. Absent: "H" (fallback "I"). For Chinese and Japanese it is 永, the
    * reference character of CJK fonts: the "H" there is a service Latin glyph. For Hindi it is क:
    * its top is the horizontal line (shirorekha) from which all the letters hang. For Thai it is ก:
-   * the top of the consonants, with vowel signs and tone marks above it.
+   * the top of the consonants, with vowel signs and tone marks above it. For Arabic it is ا (alef),
+   * the tallest plain letter; for Hebrew ה, the top of the square letters (ל rises above it).
    */
   heightGlyph?: string;
   /**
@@ -278,6 +285,67 @@ export const FONTS: readonly FontEntry[] = [
       'stroke. Vowel signs and tone marks sit above and below the consonants, so the text goes ' +
       'through harfbuzz. The height is the top of the consonants, measured on ก: marks rise above ' +
       'it and the Latin "H" is 17 % taller. Original static file.',
+  },
+  {
+    id: 'playpen-arabic',
+    name: 'Playpen Sans Arabic',
+    kind: 'outline',
+    file: 'fonts/PlaypenSansArabic/PlaypenSansArabic-Light.ttf',
+    defaultTracking: 0,
+    capHeightMeasured: 778,
+    xHeightMeasured: 544,
+    hollowTubes: false,
+    stripMode: 'centerline',
+    script: 'arabic',
+    shaper: 'harfbuzz',
+    features: ['-calt'],
+    heightGlyph: 'ا',
+    sample: 'مرحبا',
+    notes:
+      'SIL OFL, TypeTogether. Arabic and Latin in the same handwriting: monoline, round terminals. ' +
+      'Letters join and change shape with their place in the word, and the line runs from right to ' +
+      'left, so the text goes through harfbuzz. Two dots are written as a dash and three as a caret: ' +
+      'each is one short stroke, easy to light. The height is that of ا (alef). Static Light ' +
+      'instance of the variable file, see public/fonts/README.md.',
+  },
+  {
+    id: 'varela-round',
+    name: 'Varela Round',
+    kind: 'outline',
+    file: 'fonts/VarelaRound/VarelaRound-Regular.ttf',
+    defaultTracking: 0,
+    capHeightMeasured: 594,
+    xHeightMeasured: 515,
+    hollowTubes: false,
+    stripMode: 'centerline',
+    script: 'hebrew',
+    shaper: 'harfbuzz',
+    heightGlyph: 'ה',
+    sample: 'שלום',
+    notes:
+      'SIL OFL, Joe Prince and Avraham Cornfeld. Hebrew square letters and Latin in the same design: ' +
+      'round terminals, constant stroke. The line runs from right to left, so the text goes through ' +
+      'harfbuzz. The height is that of ה. Original static file: the name is reserved.',
+  },
+  {
+    id: 'playpen-hebrew',
+    name: 'Playpen Sans Hebrew',
+    kind: 'outline',
+    file: 'fonts/PlaypenSansHebrew/PlaypenSansHebrew-Light.ttf',
+    defaultTracking: 0,
+    capHeightMeasured: 585,
+    xHeightMeasured: 544,
+    hollowTubes: false,
+    stripMode: 'centerline',
+    script: 'hebrew',
+    shaper: 'harfbuzz',
+    features: ['-calt'],
+    heightGlyph: 'ה',
+    sample: 'שלום',
+    notes:
+      'SIL OFL, TypeTogether. Hebrew handwriting (cursive letterforms, not joined) and Latin, the ' +
+      'same family as Playpen Sans Arabic. Right to left, through harfbuzz. The height is that of ה. ' +
+      'Static Light instance of the variable file, see public/fonts/README.md.',
   },
 ];
 

@@ -21,6 +21,7 @@
   "homepage": "https://sign-configurator.pages.dev/",
   "license": "GPL-3.0-or-later",
   "dependencies": {
+    "bidi-js": "^1.1.0",
     "comlink": "^4.4.2",
     "d3-delaunay": "^6.0.4",
     "harfbuzzjs": "^1.6.4",

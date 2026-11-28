@@ -20,10 +20,10 @@ Last updated: November 2026.
 - **Translations.** One JSON file per language, English as the source. Italian, French, Spanish,
   Portuguese and Chinese first. An issue form will let anyone translate the interface without
   using git.
-- **Arabic and Hebrew.** The text-shaping engine they need is now in place (it arrived with
-  Hindi). What is left is right-to-left order and the rules for dots and vowel marks. The same
-  engine can fix joined scripts such as Pecita, whose letters do not connect today, and allow
-  joined Russian handwriting.
+- **Joined handwriting.** The text-shaping engine that Hindi, Thai and Arabic use can fix joined
+  scripts such as Pecita, whose letters do not connect today, and allow joined Russian handwriting.
+- **Arabic and Hebrew checked by readers.** Both are in, but nobody who reads them has looked at the
+  signs yet. If you do, tell us what looks wrong.
 - **More fonts.** Seven more are checked and waiting. A font enters only with a licence that
   allows redistribution, stated by its author.
 - **Mounting without a backdrop.** The download now carries three small printed heads (a keyhole
@@ -49,9 +49,12 @@ Last updated: November 2026.
   warnings and the names of the downloaded files.
 - Cutting the sign into parts that fit your printer's plate, set in Technical settings.
 - A menu of LED strips that fills in the measurements, with a scale drawing of each strip.
+- Arabic (Playpen Sans Arabic) and Hebrew (Varela Round for square letters, Playpen Sans Hebrew for
+  handwriting), written from right to left, with numbers and Latin words in their place.
+- Round dots are lit: the dot of "i" in the geometric fonts used to be left out without a word.
 - Thai (Kanit), with vowel signs and tone marks placed above and below the letters as they
   should be. It also takes Latin: "Ciao รัก" is one sign.
-- Turkish letters (ç, ğ, ı, İ, ö, ş, ü) in ten of the fonts. A font that lacks a letter of your text
+- Turkish letters (ç, ğ, ı, İ, ö, ş, ü) in most of the fonts. A font that lacks a letter of your text
   now says so on its card, and the page names a font that has it.
 - Hindi (Poppins), with letters that join and reorder as they should. It also takes Latin:
   "Ciao नमस्ते" is one sign.

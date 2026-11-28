@@ -669,6 +669,8 @@ input[name="text"] {
 
 .font-card[data-font="sacramento"] .font-sample { font-family: sacramento, cursive; font-size: 2.4rem; }
 .font-card[data-font="neonderthaw"] .font-sample { font-family: neonderthaw, cursive; }
+/* Playpen Sans rotates four drawings of every letter: off, as in the sign (registry, `features`). */
+.font-card[data-font^="playpen-"] .font-sample { font-feature-settings: "calt" 0; }
 
 .font-name {
   color: var(--muted);

@@ -14,7 +14,7 @@ const readPublic: FontBytesReader = async (file) => {
 // The letters Turkish adds to the basic Latin alphabet.
 const TURKISH = 'çÇğĞıİöÖşŞüÜ';
 /** Latin fonts with the whole Turkish alphabet. */
-const WITH_TURKISH = ['sacramento', 'neonderthaw', 'hershey-script-simplex', 'ems-allure', 'beon', 'pecita', 'primer-print', 'comfortaa', 'poppins', 'kanit'];
+const WITH_TURKISH = ['sacramento', 'neonderthaw', 'hershey-script-simplex', 'ems-allure', 'beon', 'pecita', 'primer-print', 'comfortaa', 'poppins', 'kanit', 'playpen-arabic', 'varela-round', 'playpen-hebrew'];
 /** Fonts whose file stops before ğ, ş and İ. */
 const WITHOUT = ['compagnon-italic', 'wire-one'];
 
@@ -43,7 +43,7 @@ describe('Turkish letters (SPEC §4ter)', () => {
     expect([...WITH_TURKISH, ...WITHOUT].sort()).toEqual(FONTS.filter((font) => !font.lazy).map((font) => font.id).sort());
   });
 
-  it('ten fonts have the whole alphabet; two lack ğ, ş and İ and say which', async () => {
+  it('thirteen fonts have the whole alphabet; two lack ğ, ş and İ and say which', async () => {
     for (const id of WITH_TURKISH) expect(await missingLetters(id, TURKISH, readPublic), id).toEqual([]);
     for (const id of WITHOUT) expect(await missingLetters(id, TURKISH, readPublic), id).toEqual(['ğ', 'Ğ', 'İ', 'ş', 'Ş']);
     expect(await missingLetters('wire-one', 'ağaç', readPublic)).toEqual(['ğ']);
@@ -81,10 +81,14 @@ describe('Turkish letters (SPEC §4ter)', () => {
     expect(cedilla.reduce((a, b) => a + b, 0)).toBeGreaterThan(c.reduce((a, b) => a + b, 0));
   }, 180_000);
 
-  it('dotless ı and dotted i are two different letters in Sacramento', async () => {
-    const dotless = await ledsPerPiece('ı', 'sacramento');
-    const dotted = await ledsPerPiece('i', 'sacramento');
-    expect(dotted).toHaveLength(dotless.length + 1);
+  it('dotless ı and dotted i are two different letters: the dot is a piece of its own, with its LED', async () => {
+    // Comfortaa, Beon and Poppins draw the dot as a full disc, Sacramento as a small ring: both are lit.
+    for (const id of ['sacramento', 'comfortaa', 'beon', 'poppins']) {
+      const dotless = await ledsPerPiece('ı', id);
+      const dotted = await ledsPerPiece('i', id);
+      expect(dotted, id).toHaveLength(dotless.length + 1);
+      expect(Math.min(...dotted), id).toBeGreaterThanOrEqual(1);
+    }
   }, 180_000);
 
   it('"ışık" and "ağaç" give a printable sign in the fonts that have the letters', async () => {
