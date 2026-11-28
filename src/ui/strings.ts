@@ -129,6 +129,17 @@ export const S = {
   heightStepUp: 'Plus 10 mm',
   heightAria: 'Height in millimetres',
   textAria: 'Text',
+  /** Letter spacing, under the text field. */
+  tracking: {
+    label: 'Letter spacing, % of the letter height',
+    aria: 'Letter spacing in percent of the letter height',
+    down: 'Tighter by 1 %',
+    up: 'Wider by 1 %',
+    /** Fonts whose letters touch the next one. */
+    joined: 'The letters of this font join: they can only be brought closer.',
+    summary: 'Letter spacing',
+    value: (percent: number) => `${percent > 0 ? '+' : percent < 0 ? '\u2212' : ''}${Math.abs(percent)} %`,
+  },
   color: {
     free: 'Custom',
     /** Next to the dot with the current colour: touching it opens the choices. */

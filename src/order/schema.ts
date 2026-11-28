@@ -18,6 +18,11 @@ export interface TextSource {
   kind: 'text';
   text: string;
   fontId: string;
+  /**
+   * Letter spacing: extra space after every letter, in percent of `heightMm` (negative: tighter).
+   * Absent: 0, the spacing of the font. Limits in `trackingRange` (registry).
+   */
+  tracking?: number;
 }
 
 export interface SvgStrokeElement {
@@ -183,7 +188,9 @@ export interface SignOrderV4 {
 export type AnyOrder = OrderV1 | SignOrder | SignOrderV3 | SignOrderV4;
 
 function copySource(source: OrderSource): OrderSource {
-  if (source.kind === 'text') return { kind: 'text', text: source.text, fontId: source.fontId };
+  if (source.kind === 'text') {
+    return { kind: 'text', text: source.text, fontId: source.fontId, ...(source.tracking ? { tracking: source.tracking } : {}) };
+  }
   if (source.format === 'svg') {
     return {
       kind: 'image',

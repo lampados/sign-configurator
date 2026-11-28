@@ -746,6 +746,15 @@ input[name="text"] {
   cursor: pointer;
 }
 
+.tracking {
+  margin-top: 12px;
+}
+
+.tracking .height-step button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .swatches {
   display: flex;
   flex-wrap: wrap;

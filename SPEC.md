@@ -261,6 +261,36 @@ Instead of letters, the reference for coverage (§5) is the **connected componen
 drawing, numbered from left to right ("region 1", "region 2"…). Everything else (curves, cusps,
 dots, `I_DOT_MODE`, holes, BOM) is unchanged.
 
+## 4quater. Letter spacing
+
+The customer can move the letters apart or closer (tracking). It is not kerning, the pair-by-pair
+corrections of the font, which stay on as before.
+
+- **Value**: `source.tracking` in the order (§6), a whole number of **percent of the letter height**
+  (`heightMm`): the extra space after every letter, negative to tighten. Absent or 0: the spacing of
+  the font, and the same files as before. Being a share of the height, the proportions of the word
+  do not change when the size does.
+- **Limits** (`trackingRange` in `src/fonts/registry.ts`): −10 to +30. Fonts with `joined: true`
+  only go from −10 to 0: their letters are drawn to touch the next one (Sacramento, Neonderthaw,
+  Hershey Script Simplex, EMS Allure, Pecita, the Devanagari headline of Poppins, Playpen Sans
+  Arabic), and wider the word would come apart; in Arabic and Hindi it would be wrong. The
+  generator clamps to the range of the font whatever the order says (`clampTracking`).
+- **Where it is applied**, one place per way of laying out a line: `letterSpacing` of opentype.js
+  (`rasterizeText`); after every *group* for the fonts shaped by harfbuzz, so that a mark stays on
+  its letter (Thai vowels and tone marks, Arabic vowel marks) and a right-to-left word opens up as
+  a whole; after every glyph for single-stroke fonts (`layoutStroke`). Everything after [A] follows
+  from the drawing: channels, LEDs, bill of materials, price, backdrop, print-bed split.
+- **What it changes**: letters brought too close share a channel and get the usual note ("Outlines
+  merging"); letters set close by the font (Wire One at small sizes) get a channel each with a
+  wider spacing. It does **not** lower a minimum height that comes from inside a letter (the bowl
+  and the stem of α or в in Comfortaa): there only size helps.
+- **Customer page**: in the Text section, under the text field: − and + in steps of 1 %, and the
+  value. With a joined font + is disabled and a line says why; choosing such a font brings a wider
+  spacing back to 0. Hidden with an image as the source. Changing it discards the path edits, after
+  confirmation, like changing text or font (§5bis). The Order summary shows it when it is not 0.
+- **Not done**: a default spacing per font (`defaultTracking` in the registry is still unused, all
+  at 0); spacing a single pair of letters, which waits for per-letter transforms in the editor (§11).
+
 ## 5. Pipeline
 
 Seen from the front, the solid is only `offset(smoothed centreline [E], CHANNEL_W/2 + WALL)`, with rounded joins and ends. Nothing sticks out of this outline: slots, pockets, holes, wire ducts and standoffs sit inside the outline or on the back. The outer profile has constant width. The chain [F] does not draw the profile: it validates the bends and computes the sagitta, which is taken from the inner wall without bringing it under `WALL_MIN`.
@@ -682,6 +712,10 @@ arrow on every segment.
   "heightMm": 120, "color": "#ff2fd6", "params": {},
   "paths": null, "crossings": [] }
 ```
+
+A text source can carry the letter spacing (§4quater), only when it is not 0:
+`{ "kind": "text", "text": "Ciao", "fontId": "comfortaa", "tracking": 5 }`. No schema change: an
+order without it reads as 0.
 
 `source` for an image (§4bis):
 

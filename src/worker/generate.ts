@@ -213,6 +213,7 @@ export async function generateSign(order: AnyOrder, read?: FontBytesReader): Pro
         text: current.source.text,
         fontId: current.source.fontId,
         heightMm: current.heightMm,
+        ...(current.source.tracking ? { tracking: current.source.tracking } : {}),
       };
       const entry = getFont(current.source.fontId);
       if (!entry) throw new Error(`Unknown font: "${current.source.fontId}"`);

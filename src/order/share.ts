@@ -1,5 +1,6 @@
 // Link and file of the order (SPEC §12.6). Never an exception: a broken hash becomes a warning.
 
+import { TRACKING_MAX, TRACKING_MIN } from '../fonts/registry';
 import { BOX_AUTO, BOX_NONE, BOXES } from '../parts/boxes';
 import {
   GENERATOR_VERSION,
@@ -247,7 +248,13 @@ function sourceOf(value: unknown, warnings: string[]): OrderSource | null {
       fontId = 'sacramento';
       warnings.push('Font missing: Sacramento used.');
     }
-    return { kind: 'text', text, fontId };
+    // The spacing is clamped here to the widest range; the generator narrows it to what the font accepts.
+    const tracking =
+      typeof value.tracking === 'number' && Number.isFinite(value.tracking)
+        ? Math.min(TRACKING_MAX, Math.max(TRACKING_MIN, Math.round(value.tracking)))
+        : 0;
+    if (typeof value.tracking === 'number' && tracking !== value.tracking) warnings.push(`Letter spacing out of range: ${tracking} % used.`);
+    return { kind: 'text', text, fontId, ...(tracking ? { tracking } : {}) };
   }
   if (value.kind !== 'image') return null;
   const name = typeof value.name === 'string' && value.name ? value.name : 'image';

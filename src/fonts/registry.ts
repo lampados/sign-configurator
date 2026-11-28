@@ -43,6 +43,11 @@ export interface FontEntry {
   tube?: TubeGeometry;
   /** How the skeleton becomes the strip. See `StripMode`. */
   stripMode: StripMode;
+  /**
+   * The letters are drawn to touch the next one (cursives, Arabic, the headline of Devanagari).
+   * Letter spacing can only tighten them: wider, the word would come apart (see `trackingRange`).
+   */
+  joined?: boolean;
   /** Script. Absent: Latin. */
   script?: FontScript;
   /**
@@ -75,6 +80,22 @@ export interface FontEntry {
   notes: string;
 }
 
+/** Letter spacing (tracking), in percent of the letter height asked for: the extra space after every letter. */
+export const TRACKING_MIN = -10;
+export const TRACKING_MAX = 30;
+
+/** The spacing a font accepts: a font with joined letters can only be tightened. */
+export function trackingRange(entry: Pick<FontEntry, 'joined'>): { min: number; max: number } {
+  return { min: TRACKING_MIN, max: entry.joined ? 0 : TRACKING_MAX };
+}
+
+/** A spacing brought within what the font accepts. Not a number: none. */
+export function clampTracking(entry: Pick<FontEntry, 'joined'>, tracking: number | undefined): number {
+  if (typeof tracking !== 'number' || !Number.isFinite(tracking)) return 0;
+  const { min, max } = trackingRange(entry);
+  return Math.min(max, Math.max(min, tracking));
+}
+
 /** The glyph from which the height of the font is measured. */
 export function heightGlyphOf(entry: Pick<FontEntry, 'heightGlyph'>): string {
   return entry.heightGlyph ?? 'H';
@@ -91,6 +112,7 @@ export const FONTS: readonly FontEntry[] = [
     xHeightMeasured: 627,
     hollowTubes: false,
     stripMode: 'centerline',
+    joined: true,
     notes: 'SIL OFL. Tratto pieno, monolinea.',
   },
   {
@@ -104,6 +126,7 @@ export const FONTS: readonly FontEntry[] = [
     hollowTubes: true,
     tube: { lineWidth: 19, gap: 41 },
     stripMode: 'walls',
+    joined: true,
     notes: 'SIL OFL. Tubi neon cavi: ogni parete è una striscia. L\'accoppiamento in mediana è disattivato.',
   },
   {
@@ -116,6 +139,7 @@ export const FONTS: readonly FontEntry[] = [
     xHeightMeasured: 284,
     hollowTubes: false,
     stripMode: 'centerline',
+    joined: true,
     notes:
       'Hershey Script 1-stroke. Uso commerciale consentito con attribuzione (Hershey, National Bureau of Standards; formato di James Hurt). Vedi LICENSE.txt.',
   },
@@ -129,6 +153,7 @@ export const FONTS: readonly FontEntry[] = [
     xHeightMeasured: 346,
     hollowTubes: false,
     stripMode: 'centerline',
+    joined: true,
     notes: 'SIL OFL. Tratto singolo, derivato di Allura (nome riservato non usato). SVG di Sheldon B. Michaels e Windell H. Oskay.',
   },
   {
@@ -153,6 +178,7 @@ export const FONTS: readonly FontEntry[] = [
     xHeightMeasured: 320,
     hollowTubes: false,
     stripMode: 'centerline',
+    joined: true,
     notes: 'SIL OFL, Philippe Cochy. Corsivo a mano legato, tratto costante entro il 12 %. Il file pesa 860 KB (4760 glifi): il nome è riservato, quindi niente sottoinsieme.',
   },
   {
@@ -258,6 +284,7 @@ export const FONTS: readonly FontEntry[] = [
     xHeightMeasured: 546,
     hollowTubes: false,
     stripMode: 'centerline',
+    joined: true,
     script: 'devanagari',
     shaper: 'harfbuzz',
     heightGlyph: 'क',
@@ -298,6 +325,7 @@ export const FONTS: readonly FontEntry[] = [
     xHeightMeasured: 544,
     hollowTubes: false,
     stripMode: 'centerline',
+    joined: true,
     script: 'arabic',
     shaper: 'harfbuzz',
     features: ['-calt'],

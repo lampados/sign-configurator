@@ -183,8 +183,10 @@ glyph per character. Comfortaa, the Cyrillic font, has it in the same design, so
 - **Height**: it stays the "H": Π has the same top, Α, Δ and Ω overshoot by about 1 %.
 - **Geometry**: the accent and the dots of the diaeresis are detached marks, one strip piece each
   (§5, isolated marks and dots).
-- **Tight letters**: as with Cyrillic, Comfortaa sets its letters close. "Γειά σου" asks for at least
-  30 cm before two outlines stop sharing a channel; under that the sign is built with the usual note.
+- **Tight bowls**: in α (and in в, е of the Cyrillic) the bowl comes close to the stem, closer
+  than two channels side by side. "Γειά σου" asks for 17 cm at 15 cm and more at larger sizes
+  before the two stop sharing a channel; under that the sign is built with the usual note. It is
+  inside the letter: letter spacing (SPEC §4quater) does not change it.
 - **Font card**: the card keeps its sample "Привет", but when the typed text is beyond Latin and the
   font has all of it, the card shows the text itself. This holds for every card with a sample: a
   Greek text shows in Greek on Comfortaa, a Hebrew one on both Hebrew fonts.

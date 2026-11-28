@@ -1,6 +1,6 @@
 // Text in a single-stroke font → polylines in mm and graph [C]. No [A] or [B].
 import { splineThroughPolyline } from './smooth';
-import { getFont, type FontEntry } from '../fonts/registry';
+import { clampTracking, getFont, type FontEntry } from '../fonts/registry';
 import type { FontBytesReader } from '../fonts/loadFont';
 import { fetchFontBytes } from '../fonts/loadFont';
 import { kerningOf, parseStrokeFont, strokeTop, type StrokeFont, type StrokePath } from '../fonts/strokeFont';
@@ -71,6 +71,8 @@ export async function layoutStroke(
   const mmPerUnit = input.heightMm / entry.capHeightMeasured;
   const space = font.glyphs.get(' ');
   const spaceAdvance = (space?.advance || font.defaultAdvance) * mmPerUnit;
+  // Letter spacing: the same extra space after every letter, a share of the height asked for.
+  const spacingMm = (clampTracking(entry, input.tracking) / 100) * input.heightMm;
   const placed: StrokePath[] = [];
   const glyphs: GlyphInfo[] = [];
   let pen = 0;
@@ -78,7 +80,7 @@ export async function layoutStroke(
   let glyphIndex = 0;
   for (const ch of text) {
     if (/\s/.test(ch)) {
-      pen += spaceAdvance;
+      pen += spaceAdvance + spacingMm;
       prev = ch;
       continue;
     }
@@ -96,7 +98,7 @@ export async function layoutStroke(
       }
     }
     glyphs.push({ glyphIndex: glyphIndex++, char: ch, x: pen, bbox: bboxOf(own) });
-    pen += glyph.advance * mmPerUnit;
+    pen += glyph.advance * mmPerUnit + spacingMm;
     prev = ch;
   }
 

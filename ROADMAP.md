@@ -51,6 +51,8 @@ Last updated: November 2026.
 - A menu of LED strips that fills in the measurements, with a scale drawing of each strip.
 - Arabic (Playpen Sans Arabic) and Hebrew (Varela Round for square letters, Playpen Sans Hebrew for
   handwriting), written from right to left, with numbers and Latin words in their place.
+- Letter spacing: move the letters apart or closer, under the text field. Fonts whose letters join
+  can only be tightened.
 - Greek, in Comfortaa: the whole alphabet with its accents. "Ciao Γειά" is one sign.
 - Round dots are lit: the dot of "i" in the geometric fonts used to be left out without a word.
 - Thai (Kanit), with vowel signs and tone marks placed above and below the letters as they

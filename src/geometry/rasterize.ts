@@ -3,7 +3,7 @@
 // at the centre of every pixel, no antialiasing. Same input → same bytes, in browser, worker and Node.
 import type { Font, PathCommand } from 'opentype.js';
 import { loadShaper, type Shaper } from '../fonts/shaper';
-import { getFont, type FontEntry, type StripMode } from '../fonts/registry';
+import { clampTracking, getFont, type FontEntry, type StripMode } from '../fonts/registry';
 import { loadFont, type FontBytesReader } from '../fonts/loadFont';
 import { layoutStroke } from './strokeLayout';
 export const DEFAULT_PX_PER_MM = 10;
@@ -87,6 +87,8 @@ export interface RasterizeInput {
   fontId: string;
   heightMm: number;
   pxPerMm?: number;
+  /** Letter spacing, percent of `heightMm` after every letter (order, `source.tracking`). Default 0. */
+  tracking?: number;
 }
 
 export interface RasterOptions {
@@ -425,7 +427,10 @@ export function rasterizeText(
   const mmPerUnit = input.heightMm / entry.capHeightMeasured;
   const fontSizeMm = font.unitsPerEm * mmPerUnit;
   const flip = (x: number, y: number): Point => [x, -y];
-  const options = { kerning: true, letterSpacing: 0 };
+  // Letter spacing: the same extra space after every letter, a share of the height asked for, so that
+  // it grows with the sign. opentype.js wants it as a share of the font size.
+  const spacingMm = (clampTracking(entry, input.tracking) / 100) * input.heightMm;
+  const options = { kerning: true, letterSpacing: spacingMm / fontSizeMm };
 
   const contours: Contour[] = [];
   const glyphs: GlyphInfo[] = [];
@@ -438,9 +443,12 @@ export function rasterizeText(
     const starts = [...new Set(shaped.map((g) => g.cluster))].sort((a, b) => a - b);
     const named = new Map<number, GlyphInfo>();
     let pen = 0;
-    for (const g of shaped) {
+    // Between groups, not between glyphs: a mark stays on its letter (Thai vowels, Arabic dots drawn apart).
+    const spacingUnits = spacingMm / mmPerUnit;
+    for (const [k, g] of shaped.entries()) {
       const gx = (pen + g.xOffset) * mmPerUnit;
       pen += g.xAdvance;
+      if (shaped[k + 1]?.cluster !== g.cluster) pen += spacingUnits;
       if (g.glyphIndex === 0) continue; // .notdef: the character is already reported as missing
       const path = font.glyphs.get(g.glyphIndex).getPath(gx, -g.yOffset * mmPerUnit, fontSizeMm);
       const own = flattenCommands(path.commands, FLATTEN_TOLERANCE_MM, flip);

@@ -13,7 +13,7 @@ import { meshToStl, turnedOver } from '../export/stl';
 import type { EditSegment } from '../editor/paths';
 import { scalePaths } from '../editor/paths';
 import type { PathEditor } from '../editor/editor';
-import { FONTS, NO_LETTERS } from '../fonts/registry';
+import { FONTS, NO_LETTERS, TRACKING_MAX, TRACKING_MIN, clampTracking, trackingRange } from '../fonts/registry';
 import { beyondLatin, fontWithAll, missingLetters, plainText } from '../fonts/coverage';
 import {
   DEFAULT_CUSTOMER,
@@ -245,6 +245,15 @@ app.innerHTML = `
       <div class="sheet-body">
         <div class="pane" data-pane="text" hidden>
           <input name="text" value="Ciao" dir="auto" autocomplete="off" aria-label="${S.textAria}">
+          <div class="tracking" id="tracking">
+            <p class="tech-note">${S.tracking.label}</p>
+            <div class="height-step">
+              <button type="button" data-tracking-step="-1" aria-label="${S.tracking.down}">−</button>
+              <input name="tracking" type="number" min="${TRACKING_MIN}" max="${TRACKING_MAX}" step="1" value="0" autocomplete="off" aria-label="${S.tracking.aria}">
+              <button type="button" data-tracking-step="1" aria-label="${S.tracking.up}">+</button>
+            </div>
+            <p id="tracking-note" class="tech-note" hidden>${S.tracking.joined}</p>
+          </div>
         </div>
         <div class="pane" data-pane="font" hidden>
           <div class="font-row">${fontCards}</div>
@@ -438,6 +447,9 @@ const editorCanvas = document.querySelector<HTMLCanvasElement>('#path-editor')!;
 const editorDone = document.querySelector<HTMLButtonElement>('#editor-done')!;
 const editorToolbar = document.querySelector<HTMLElement>('#path-toolbar')!;
 const textInput = document.querySelector<HTMLInputElement>('input[name="text"]')!;
+const trackingBox = document.querySelector<HTMLElement>('#tracking')!;
+const trackingInput = document.querySelector<HTMLInputElement>('input[name="tracking"]')!;
+const trackingNote = document.querySelector<HTMLElement>('#tracking-note')!;
 const fontInput = document.querySelector<HTMLSelectElement>('select[name="fontId"]')!;
 const imageInput = document.querySelector<HTMLInputElement>('input[name="image"]')!;
 const heightInput = document.querySelector<HTMLInputElement>('input[name="heightMm"]')!;
@@ -607,6 +619,28 @@ function syncSourceFields(): void {
     el.hidden = !show;
   }
   fontTool.classList.toggle('is-dimmed', image);
+  trackingBox.hidden = image;
+}
+
+/** The letter spacing as the chosen font accepts it: whole percent, 0 for an image. */
+function trackingNow(): number {
+  const font = FONTS.find((entry) => entry.id === fontInput.value);
+  if (!font || imageMode()) return 0;
+  return Math.round(clampTracking(font, Number(trackingInput.value)));
+}
+
+/** Limits of the field for the chosen font; a value the font does not accept comes back inside them. */
+function syncTracking(): void {
+  const font = FONTS.find((entry) => entry.id === fontInput.value);
+  const range = font ? trackingRange(font) : { min: TRACKING_MIN, max: TRACKING_MAX };
+  trackingInput.min = String(range.min);
+  trackingInput.max = String(range.max);
+  trackingInput.value = String(trackingNow());
+  trackingNote.hidden = !font?.joined;
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tracking-step]')) {
+    const next = trackingNow() + Number(button.dataset.trackingStep);
+    button.disabled = next < range.min || next > range.max;
+  }
 }
 
 function wallMm(): number {
@@ -782,6 +816,7 @@ function detailRows(): [string, string][] {
   else {
     const font = FONTS.find((entry) => entry.id === fontInput.value);
     rows.push([t.text, textInput.value], [t.font, font?.name ?? fontInput.value]);
+    if (trackingNow() !== 0) rows.push([S.tracking.summary, S.tracking.value(trackingNow())]);
   }
   const mm = Number(heightInput.value);
   rows.push(
@@ -1278,6 +1313,7 @@ const sourceMemory = {
   text: textInput.value,
   font: fontInput.value,
   kind: 'text',
+  tracking: trackingInput.value,
   trace: traceInput.value,
   threshold: thresholdInput.value,
   invert: invertInput.checked,
@@ -1300,6 +1336,7 @@ function updateSubmit(): void {
 function rememberSource(): void {
   sourceMemory.text = textInput.value;
   sourceMemory.font = fontInput.value;
+  sourceMemory.tracking = trackingInput.value;
   sourceMemory.kind = imageMode() ? 'image' : 'text';
   sourceMemory.trace = traceInput.value;
   sourceMemory.threshold = thresholdInput.value;
@@ -1309,6 +1346,8 @@ function rememberSource(): void {
 function revertSource(): void {
   textInput.value = sourceMemory.text;
   fontInput.value = sourceMemory.font;
+  trackingInput.value = sourceMemory.tracking;
+  syncTracking();
   traceInput.value = sourceMemory.trace;
   thresholdInput.value = sourceMemory.threshold;
   thresholdValue.textContent = sourceMemory.threshold;
@@ -1514,7 +1553,8 @@ async function showSign(): Promise<void> {
   } else if (image && loadedSource) {
     order = customerOrder(loadedSource);
   } else {
-    order = customerOrder({ kind: 'text', text, fontId: fontInput.value });
+    const tracking = trackingNow();
+    order = customerOrder({ kind: 'text', text, fontId: fontInput.value, ...(tracking ? { tracking } : {}) });
   }
   status.textContent = S.generating;
   const label = fileLabel();
@@ -1656,8 +1696,22 @@ textInput.addEventListener('input', () => {
 fontInput.addEventListener('change', () => {
   syncFontSamples();
   if (!keepOrDrop(fontInput.value !== sourceMemory.font)) return;
+  // A font with joined letters takes no wider spacing: the value comes back to what it accepts.
+  syncTracking();
   void showSign();
 });
+trackingInput.addEventListener('change', () => {
+  syncTracking();
+  if (!keepOrDrop(trackingInput.value !== sourceMemory.tracking)) return;
+  invalidateStl();
+  schedule();
+});
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tracking-step]')) {
+  button.addEventListener('click', () => {
+    trackingInput.value = String(trackingNow() + Number(button.dataset.trackingStep));
+    trackingInput.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 for (const input of document.querySelectorAll<HTMLInputElement>('input[name="sourceKind"]')) {
   input.addEventListener('change', () => {
     const kind = imageMode() ? 'image' : 'text';
@@ -2131,6 +2185,7 @@ function applyOrder(order: SignOrderV4): void {
   if (source.kind === 'text') {
     textInput.value = source.text;
     setSelect(fontInput, source.fontId, fontInput.value);
+    trackingInput.value = String(source.tracking ?? 0);
     checkRadio('sourceKind', 'text');
   } else {
     loadedSource = source;
@@ -2188,6 +2243,7 @@ function applyOrder(order: SignOrderV4): void {
   edited = order.paths ? { paths: order.paths, crossings: order.crossings } : null;
   restoreButton.disabled = !edited;
   sourceSegments = [];
+  syncTracking();
   rememberSource();
   syncSourceFields();
   syncFontSamples();
@@ -2348,5 +2404,6 @@ void (async () => {
   );
 })();
 
+syncTracking();
 if (isDesktop()) openSheet('text');
 void showSign();
