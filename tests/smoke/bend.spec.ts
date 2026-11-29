@@ -53,6 +53,8 @@ test('bend-test: with the strip on the wall only parts A and B are generated', a
 
   // The rail that holds the foot of the strip is on, and can be switched off.
   await expect(page.locator('#report')).toContainText(/Binario: \d+ denti/);
+  // The strip leans on its wedge, under the catches.
+  await expect(page.locator('#report')).toContainText(/Striscia inclinata di 12°.* ganci, tenuta 0[.,]\d+ mm/);
   // Proposed low enough for the strip of the page: no warning about covered LEDs.
   await expect(page.locator('#report')).not.toContainText('cover the LEDs');
   const withRail = readFileSync((await download.path())!).readUInt32LE(80);
@@ -63,10 +65,8 @@ test('bend-test: with the strip on the wall only parts A and B are generated', a
   const [plain] = await Promise.all([page.waitForEvent('download'), page.locator('#download-arcs').click()]);
   expect(readFileSync((await plain.path())!).readUInt32LE(80)).toBeLessThan(withRail);
 
-  // The wall mount comes with its diffuser, a second STL, with teeth that hold the top of the strip.
-  await page.locator('input[name="RAIL_H"]').fill('1.3');
-  await page.locator('#controls button[type="submit"]').click();
-  await expect(page.locator('#report')).toContainText(/Diffusore A \(archi\): NoError · \d+ triangoli · \d+ denti/);
+  // The wall mount comes with its diffuser, a second STL: a plain plate.
+  await expect(page.locator('#report')).toContainText(/Diffusore A \(archi\): NoError · \d+ triangoli\n/);
   await expect(page.locator('#download-diffuser-arcs')).toBeEnabled();
   await expect(page.locator('#download-diffuser-corners')).toBeEnabled();
   const [diffuser] = await Promise.all([

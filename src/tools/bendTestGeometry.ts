@@ -13,10 +13,12 @@
 // teeth, so on a bend it is held by the part and not only by its adhesive. The teeth are along both
 // walls, so the strip can go on either, and only where the path bends: on a straight the adhesive is
 // enough. They stay off the corners and the wire holes.
-// The foot is not enough when the top of the strip leans into the channel. Nothing printed on the wall
-// can stop that: the top moves inwards and down, never up against a catch. So the diffuser has teeth
-// too, going down from the plate in front of the top of the strip, over the teeth of the floor. No
-// skirt any more: the diffuser is the same whichever wall the strip is on.
+// The foot is not enough when the top of the strip comes off the wall. A strip standing upright cannot
+// be caught from the wall: its top moves inwards and down, never up against a catch. So the strip
+// leans back (STRIP_LEAN): the wall has a wedge, thick at the floor, the foot of the strip stands away
+// from the wall behind the teeth and its top rests on the wall under a small catch. To come off, the
+// top would first have to rise. The LEDs look a little up, towards the diffuser.
+// The diffuser is a plain plate: no skirt, and its teeth (DIFFUSER_TEETH_H) are off, they cast shadows.
 // Markers without text: through holes in the floor before every bend, notches on the outer edge.
 // As in the sign: DIN/DOUT wire slots over the whole end of the channel (holes.ts).
 import type { Box, CrossSection, ErrorStatus, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
@@ -88,14 +90,38 @@ export function wallMountChannel(stripW: number, channelW: number): { CHANNEL_W:
  */
 export const WALL_RAIL = {
   RAIL_H: 2.5,
-  RAIL_T: 1.2,
+  RAIL_T: 1.0,
   RAIL_GAP: 0.3,
   RAIL_L: 6,
   RAIL_PITCH: 8,
   RAIL_STRAIGHT_PITCH: 0,
   RAIL_SIDES: 'both',
-  DIFFUSER_TEETH_H: 1.5,
+  DIFFUSER_TEETH_H: 0,
+  STRIP_LEAN: 12,
+  CATCH_OUT: 0.8,
+  CATCH_H: 0.8,
+  CATCH_GAP: 0,
 } as const satisfies RailParams;
+/** The strip never leans more than this, degrees: beyond it does not follow a bend. */
+export const STRIP_LEAN_MAX = 30;
+/** Height of a slice of the wedge, mm: two 0.2 mm layers. */
+const WEDGE_STEP = 0.4;
+
+/**
+ * The leaning strip, seen across the channel. `foot`: how far from the wall its back stands on the
+ * floor (the thickness of the wedge there). `top`: height of its top edge above the floor. `thick`:
+ * its thickness measured along the floor. `rise`: how much the top edge has to rise to get out from
+ * under a catch CATCH_OUT deep: that is all that locks it, apart from the adhesive.
+ */
+export function leanGeometry(
+  p: Pick<BendTestParams, 'STRIP_W' | 'STRIP_T'> & Partial<Pick<BendTestParams, 'STRIP_LEAN' | 'CATCH_OUT'>>,
+): { foot: number; top: number; thick: number; rise: number } {
+  const a = (Math.min(Math.max(p.STRIP_LEAN ?? 0, 0), STRIP_LEAN_MAX) * Math.PI) / 180;
+  const foot = p.STRIP_W * Math.sin(a);
+  const top = p.STRIP_W * Math.cos(a);
+  const out = Math.min(Math.max(p.CATCH_OUT ?? 0, 0), foot);
+  return { foot, top, thick: p.STRIP_T / Math.cos(a), rise: Math.sqrt(p.STRIP_W ** 2 - (foot - out) ** 2) - top };
+}
 /** Teeth never taller than this share of the strip: above it they shade the LEDs. */
 export const RAIL_MAX_SHARE = 0.3;
 /** Height of the teeth that suits a strip `stripW` wide: a quarter of it, RAIL_H at most. */
@@ -104,7 +130,7 @@ export function wallRailHeight(stripW: number): number {
 }
 /** How far the teeth of the diffuser go down over a strip `stripW` wide: a quarter of it, 1.5 mm at most. */
 export function wallDiffuserTeethHeight(stripW: number): number {
-  return Math.min(WALL_RAIL.DIFFUSER_TEETH_H, Math.round(stripW * 2.5) / 10);
+  return Math.min(1.5, Math.round(stripW * 2.5) / 10);
 }
 /** Under this radius the path is a bend, with a tooth every RAIL_PITCH: there the strip pulls away. */
 export const RAIL_TIGHT_RADIUS = 60;
@@ -143,13 +169,14 @@ export function mountWarnings(
   const railH = Math.max(p.RAIL_H ?? 0, 0);
   if (railH > 0) {
     const railT = Math.max(p.RAIL_T ?? WALL_RAIL.RAIL_T, 0);
-    const slot = p.STRIP_T + Math.max(p.RAIL_GAP ?? WALL_RAIL.RAIL_GAP, 0);
+    const lean = leanGeometry(p);
+    const slot = lean.foot + lean.thick + Math.max(p.RAIL_GAP ?? WALL_RAIL.RAIL_GAP, 0);
     const sides = p.RAIL_SIDES ?? WALL_RAIL.RAIL_SIDES;
     // Teeth on the right wall: the skirt goes down in their slot. Without them it stands in the open.
     const onRight = sides !== 'left';
     const taken = (sides === 'both' ? 2 : 1) * (slot + railT) + (onRight && sides !== 'both' ? p.STRIP_T : 0) + (onRight ? 0 : skirt);
-    // A finger, or a tool, must still reach the floor between the teeth.
-    if (p.CHANNEL_W - taken < 2) {
+    // Teeth on both walls must stay apart; with one wall only, a finger must still reach the floor.
+    if (p.CHANNEL_W - taken < (sides === 'both' ? 1 : 2)) {
       out.push(`Channel ${p.CHANNEL_W} mm wide: strip, rail and skirt take ${taken.toFixed(1)} mm, the strip cannot be pressed in.`);
     }
     if (onRight && skirt > slot + 1e-9) {
@@ -159,6 +186,18 @@ export function mountWarnings(
       out.push(`RAIL_H ${railH} mm: the teeth cover the LEDs of a strip ${p.STRIP_W} mm wide.`);
     }
     if (railT < 0.8) out.push(`RAIL_T ${railT} mm: thinner than two perimeters, the teeth snap.`);
+  }
+  const leanDeg = Math.max(p.STRIP_LEAN ?? 0, 0);
+  if (leanDeg > 20) out.push(`STRIP_LEAN ${leanDeg}°: a strip leaning this much rides up or down on a bend.`);
+  const catchOut = Math.max(p.CATCH_OUT ?? 0, 0);
+  if (catchOut > 0) {
+    const lean = leanGeometry(p);
+    const catchTop = lean.top + (p.CATCH_GAP ?? 0) + Math.max(p.CATCH_H ?? WALL_RAIL.CATCH_H, 0);
+    if (catchTop > room + 1e-9) out.push('The catches reach the diffuser: the channel is too shallow for them.');
+    if (!(leanDeg > 0)) out.push('STRIP_LEAN 0: a catch does not hold a strip that stands upright.');
+    else if (lean.rise - (p.CATCH_GAP ?? 0) < 0.05) {
+      out.push(`The catches hold the strip by ${(lean.rise - (p.CATCH_GAP ?? 0)).toFixed(2)} mm only: more STRIP_LEAN or CATCH_OUT, or less CATCH_GAP.`);
+    }
   }
   const over = plate > 0 ? Math.max(p.DIFFUSER_TEETH_H ?? 0, 0) : 0;
   if (over > p.STRIP_W * RAIL_MAX_SHARE + 1e-9) {
@@ -228,6 +267,9 @@ export interface DiffuserSkirtParams {
  * a straight (0 = no teeth on the straights). RAIL_SIDES: the walls with teeth, looking from DIN to DOUT.
  * DIFFUSER_TEETH_H: how far the teeth under the diffuser go down over the top of the strip (0 = none);
  * they are as thick and long as the ones of the floor, and above them.
+ * STRIP_LEAN: how much the strip leans back against the wall, degrees (0 = upright, no wedge).
+ * CATCH_OUT: how far the catches over the top of the strip stick out of the wall (0 = none), CATCH_H
+ * tall, CATCH_GAP above the top edge of the strip (negative: the strip is pressed under them).
  */
 export type RailSides = 'both' | 'left' | 'right';
 export interface RailParams {
@@ -239,6 +281,10 @@ export interface RailParams {
   RAIL_STRAIGHT_PITCH: number;
   RAIL_SIDES: RailSides;
   DIFFUSER_TEETH_H: number;
+  STRIP_LEAN: number;
+  CATCH_OUT: number;
+  CATCH_H: number;
+  CATCH_GAP: number;
 }
 
 export type BendTestParams = DiffuserSkirtParams & RailParams & Pick<
@@ -305,6 +351,8 @@ export interface BendTestResult {
   railTeeth: number;
   /** Wall mount with DIFFUSER_TEETH_H > 0: teeth under each diffuser. */
   diffuserTeeth: number;
+  /** Wall mount with CATCH_OUT > 0: catches over the top of the strip on each piece. */
+  catches: number;
 }
 
 export interface Bend {
@@ -680,6 +728,8 @@ interface Piece {
   railTeeth: number;
   /** Teeth under the diffuser (wall mount). */
   diffuserTeeth: number;
+  /** Catches over the top of the strip (wall mount). */
+  catches: number;
   /** Wall mount: diffuser in its place on the housing. */
   diffuser: Manifold | undefined;
 }
@@ -1021,9 +1071,92 @@ export function railSection(
   wasm: ManifoldToplevel,
   path: CenterPath,
   channel: CrossSection,
-  p: Pick<BendTestParams, 'CHANNEL_W' | 'STRIP_T' | 'RAIL_H' | 'RAIL_T' | 'RAIL_GAP' | 'RAIL_L' | 'RAIL_PITCH' | 'RAIL_STRAIGHT_PITCH' | 'RAIL_SIDES' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'>,
+  p: TeethParams & Pick<BendTestParams, 'RAIL_H'>,
 ): { section: CrossSection; teeth: number } | null {
   return p.RAIL_H > 0 ? teethSection(wasm, path, channel, p) : null;
+}
+
+type TeethParams = Pick<
+  BendTestParams,
+  'CHANNEL_W' | 'STRIP_W' | 'STRIP_T' | 'RAIL_T' | 'RAIL_GAP' | 'RAIL_L' | 'RAIL_PITCH' | 'RAIL_STRAIGHT_PITCH' | 'RAIL_SIDES' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'
+> &
+  Partial<Pick<BendTestParams, 'STRIP_LEAN'>>;
+
+/** Windows RAIL_L long across the channel at every station, on the walls of RAIL_SIDES only. */
+function stationWindows(
+  wasm: ManifoldToplevel,
+  stations: readonly RailStation[],
+  p: Pick<BendTestParams, 'CHANNEL_W' | 'RAIL_L' | 'RAIL_SIDES'>,
+): CrossSection {
+  const half = p.CHANNEL_W / 2 + 1;
+  const toRight = p.RAIL_SIDES === 'left' ? 0 : -half;
+  const toLeft = p.RAIL_SIDES === 'right' ? 0 : half;
+  return new wasm.CrossSection(
+    stations.map((st) => orientedRect(st.center, st.tangent, leftNormal(st.tangent), p.RAIL_L, toRight, toLeft)),
+    'NonZero',
+  );
+}
+
+/**
+ * The channel of the leaning strip: its void, narrower at the floor. Along the walls of RAIL_SIDES
+ * the wall keeps a wedge, as thick as `foot` at the floor and nothing at the height of the top of the
+ * strip, in steps WEDGE_STEP tall. Continuous: the strip is glued to it along its whole length.
+ * Cut as one void, so the wedge is part of the wall and not a solid laid against it. Null with
+ * STRIP_LEAN 0.
+ */
+function leaningPocket(wasm: ManifoldToplevel, path: CenterPath, channel: CrossSection, p: BendTestParams): Manifold | null {
+  const lean = leanGeometry(p);
+  if (!(lean.foot > 0.05)) return null;
+  const temps: { delete(): void }[] = [];
+  const keep = <T extends { delete(): void }>(x: T): T => (temps.push(x), x);
+  try {
+    // The side that keeps its upright wall, when only one wall has the wedge.
+    const right = p.RAIL_SIDES === 'both' ? null : keep(rightSide(wasm, path, p.CHANNEL_W));
+    const upright = right ? keep(p.RAIL_SIDES === 'left' ? channel.intersect(right) : channel.subtract(right)) : null;
+    const voids: Manifold[] = [];
+    let z0 = 0;
+    for (; z0 < lean.top - 1e-6; z0 += WEDGE_STEP) {
+      const z1 = Math.min(z0 + WEDGE_STEP, lean.top);
+      const t = (lean.foot * (lean.top - (z0 + z1) / 2)) / lean.top;
+      if (t < 0.05) break;
+      let inner = keep(keep(channel.offset(-t, 'Round', 2, ROUND_SEGMENTS)).simplify(0.02));
+      if (upright) inner = keep(inner.add(upright));
+      // 0.01 up into the next, wider step: one void.
+      voids.push(keep(keep(inner.extrude(z1 - z0 + 0.01)).translate([0, 0, p.FLOOR + z0])));
+    }
+    voids.push(keep(keep(channel.extrude(p.CHANNEL_DEPTH + 1 - z0)).translate([0, 0, p.FLOOR + z0])));
+    return wasm.Manifold.union(voids);
+  } finally {
+    for (const t of new Set(temps)) t.delete();
+  }
+}
+
+/**
+ * The catches: over every tooth of the rail, a block CATCH_OUT deep and CATCH_H tall on the wall,
+ * CATCH_GAP above the top edge of the leaning strip. Flat underneath: it is what the strip meets.
+ */
+function catchSolid(
+  wasm: ManifoldToplevel,
+  path: CenterPath,
+  channel: CrossSection,
+  p: BendTestParams,
+): { solid: Manifold; count: number } | null {
+  if (!(p.CATCH_OUT > 0) || !(p.CATCH_H > 0)) return null;
+  const stations = railStations(path, p);
+  if (stations.length === 0) return null;
+  const temps: { delete(): void }[] = [];
+  const keep = <T extends { delete(): void }>(x: T): T => (temps.push(x), x);
+  try {
+    const outer = keep(channel.offset(0.01, 'Round', 2, ROUND_SEGMENTS));
+    const inner = keep(channel.offset(-p.CATCH_OUT, 'Round', 2, ROUND_SEGMENTS));
+    const band = keep(keep(outer.subtract(inner)).intersect(keep(stationWindows(wasm, stations, p))));
+    if (band.isEmpty()) return null;
+    const z = p.FLOOR + leanGeometry(p).top + p.CATCH_GAP;
+    const solid = keep(band.extrude(p.CATCH_H)).translate([0, 0, z]);
+    return { solid, count: stations.length * (p.RAIL_SIDES === 'both' ? 2 : 1) };
+  } finally {
+    for (const t of new Set(temps)) t.delete();
+  }
 }
 
 /** The footprint shared by the teeth of the floor and the ones of the diffuser. */
@@ -1031,7 +1164,7 @@ function teethSection(
   wasm: ManifoldToplevel,
   path: CenterPath,
   channel: CrossSection,
-  p: Pick<BendTestParams, 'CHANNEL_W' | 'STRIP_T' | 'RAIL_T' | 'RAIL_GAP' | 'RAIL_L' | 'RAIL_PITCH' | 'RAIL_STRAIGHT_PITCH' | 'RAIL_SIDES' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'>,
+  p: TeethParams,
 ): { section: CrossSection; teeth: number } | null {
   if (!(p.RAIL_T > 0)) return null;
   const stations = railStations(path, p);
@@ -1039,19 +1172,12 @@ function teethSection(
   const temps: CrossSection[] = [];
   const tmp = (x: CrossSection): CrossSection => (temps.push(x), x);
   try {
-    const seat = tmp(channel.offset(-(p.STRIP_T + Math.max(p.RAIL_GAP, 0)), 'Round', 2, ROUND_SEGMENTS));
+    // In front of the foot of the strip: further from the wall when it leans on its wedge.
+    const lean = leanGeometry(p);
+    const seat = tmp(channel.offset(-(lean.foot + lean.thick + Math.max(p.RAIL_GAP, 0)), 'Round', 2, ROUND_SEGMENTS));
     const core = tmp(seat.offset(-p.RAIL_T, 'Round', 2, ROUND_SEGMENTS));
     const band = tmp(seat.subtract(core));
-    // Across the channel, or from the centreline to one wall only.
-    const half = p.CHANNEL_W / 2;
-    const toRight = p.RAIL_SIDES === 'left' ? 0 : -half;
-    const toLeft = p.RAIL_SIDES === 'right' ? 0 : half;
-    const windows = tmp(
-      new wasm.CrossSection(
-        stations.map((st) => orientedRect(st.center, st.tangent, leftNormal(st.tangent), p.RAIL_L, toRight, toLeft)),
-        'NonZero',
-      ),
-    );
+    const windows = tmp(stationWindows(wasm, stations, p));
     const section = band.intersect(windows);
     if (section.isEmpty()) {
       section.delete();
@@ -1179,19 +1305,26 @@ function buildPiece(
       ? [keep(keep(seat.extrude(p.DIFFUSER_T + 1)).translate([0, 0, totalHeight(p) - p.DIFFUSER_T]))]
       : [];
     const rail = mount === 'wall' ? railSection(wasm, path, channel, p) : null;
-    let solid: Manifold;
+    const leaning = mount === 'wall' && !path.bankSpans ? leaningPocket(wasm, path, channel, p) : null;
+    const catches = mount === 'wall' ? catchSolid(wasm, path, channel, p) : null;
+    const inside: Manifold[] = [];
     if (rail) {
       keep(rail.section);
-      // 0.01 into the floor: one solid with it. The holes are cut after, so a tooth never closes one.
-      const teeth = keep(keep(rail.section.extrude(p.RAIL_H + 0.01)).translate([0, 0, p.FLOOR - 0.01]));
-      const hollow = keep(Manifold.difference([body, pocket, ...seatCut]));
-      const railed = keep(Manifold.union([hollow, teeth]));
-      solid = Manifold.difference([railed, ...holes, ...slots, ...pockets]);
+      // 0.01 into the floor: one solid with it.
+      inside.push(keep(keep(rail.section.extrude(p.RAIL_H + 0.01)).translate([0, 0, p.FLOOR - 0.01])));
+    }
+    if (catches) inside.push(keep(catches.solid));
+    let solid: Manifold;
+    if (inside.length > 0 || leaning) {
+      // The holes and the seat of the diffuser are cut after: nothing added ever closes one.
+      const hollow = keep(Manifold.difference([body, leaning ? keep(leaning) : pocket]));
+      const fitted = keep(Manifold.union([hollow, ...inside]));
+      solid = Manifold.difference([fitted, ...holes, ...slots, ...pockets, ...seatCut]);
     } else {
       solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
     }
     const diffuser = mount === 'wall' && p.DIFFUSER_T > 0 ? wallDiffuser(wasm, path, channel, seat ?? channel, p) : undefined;
-    return { solid, outline, diffuser: diffuser?.solid, railTeeth: rail?.teeth ?? 0, diffuserTeeth: diffuser?.teeth ?? 0 };
+    return { solid, outline, diffuser: diffuser?.solid, railTeeth: rail?.teeth ?? 0, diffuserTeeth: diffuser?.teeth ?? 0, catches: catches?.count ?? 0 };
   } finally {
     for (const t of new Set(temps)) t.delete();
   }
@@ -1328,6 +1461,7 @@ export async function buildBendTest(options: BendTestOptions): Promise<BendTestR
       chamfer,
       railTeeth: pieces[0]?.railTeeth ?? 0,
       diffuserTeeth: pieces[0]?.diffuserTeeth ?? 0,
+      catches: pieces[0]?.catches ?? 0,
     };
   } finally {
     for (const pc of pieces) {

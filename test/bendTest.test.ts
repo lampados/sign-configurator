@@ -12,6 +12,7 @@ import {
   channelSection,
   cornerOuterRadius,
   markHoleCenters,
+  leanGeometry,
   mountWarnings,
   railSection,
   railStations,
@@ -400,7 +401,9 @@ describe('bend test: solids', () => {
 
 describe('bend test: strip on the wall', () => {
   /** 12 mm strip standing on the wall of a 10 mm channel: 12 + 2 of air + the 1.2 mm diffuser. */
-  const WALL = { STRIP_W: 12, STRIP_T: 2, ...wallMountChannel(12, 5.4), WIRE_HOLE_D: 8 };
+  const WALL = { STRIP_W: 12, STRIP_T: 2, ...wallMountChannel(12, 5.4), WIRE_HOLE_D: 8, STRIP_LEAN: 0, CATCH_OUT: 0 };
+  /** The same with the strip leaning on its wedge under the catches, as the kit proposes. */
+  const LEANING = { STRIP_W: 10, STRIP_T: 1, ...wallMountChannel(10, 5.4), WIRE_HOLE_D: 8 };
 
   it('the proposed channel is deeper than the strip is wide, and wide enough for a finger', () => {
     expect(WALL.CHANNEL_DEPTH).toBe(15.2);
@@ -518,10 +521,11 @@ describe('bend test: strip on the wall', () => {
   });
 
   for (const kind of KINDS) {
-    it(`${kind}: no skirt by default; the diffuser has teeth over the top of the strip, above the rail`, async () => {
-      const p = resolveBendTestParams(WALL);
+    it(`${kind}: no skirt by default; with DIFFUSER_TEETH_H the diffuser has teeth over the top of the strip`, async () => {
+      const p = resolveBendTestParams({ ...WALL, DIFFUSER_TEETH_H: 1.5 });
       expect(p.DIFFUSER_SKIRT_T).toBe(0);
-      const toothed = await buildBendTest({ kind, mount: 'wall', params: WALL });
+      expect(resolveBendTestParams(WALL).DIFFUSER_TEETH_H).toBe(0);
+      const toothed = await buildBendTest({ kind, mount: 'wall', params: { ...WALL, DIFFUSER_TEETH_H: 1.5 } });
       const flat = await buildBendTest({ kind, mount: 'wall', params: { ...WALL, DIFFUSER_TEETH_H: 0 } });
       try {
         const d = toothed.diffuser!;
@@ -577,7 +581,8 @@ describe('bend test: strip on the wall', () => {
   it('rail: teeth on the floor one strip away from the wall, closer on the bends, none on corners or ends', async () => {
     const wasm = await getManifold();
     const p = resolveBendTestParams(WALL);
-    expect(p).toMatchObject(WALL_RAIL);
+    expect(p).toMatchObject({ ...WALL_RAIL, STRIP_LEAN: 0, CATCH_OUT: 0 });
+    expect(resolveBendTestParams()).toMatchObject(WALL_RAIL);
     for (const kind of KINDS) {
       const path = bendTestPath(kind, p.HINGE_PITCH);
       const stations = railStations(path, p);
@@ -665,25 +670,101 @@ describe('bend test: strip on the wall', () => {
   }
 
   it('rail: a channel with no room left, teeth over the LEDs or too thin are reported; the floor mount has none', async () => {
-    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL })).toEqual([]);
-    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, CHANNEL_W: 5 }).join(' ')).toMatch(/cannot be pressed in/);
-    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, RAIL_H: 6 }).join(' ')).toMatch(/cover the LEDs/);
-    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, RAIL_T: 0.5 }).join(' ')).toMatch(/snap/);
+    expect(mountWarnings('wall', { ...WALL_RAIL, ...WALL })).toEqual([]);
+    expect(mountWarnings('wall', { ...WALL_RAIL, ...WALL, CHANNEL_W: 5 }).join(' ')).toMatch(/cannot be pressed in/);
+    expect(mountWarnings('wall', { ...WALL_RAIL, ...WALL, RAIL_H: 6 }).join(' ')).toMatch(/cover the LEDs/);
+    expect(mountWarnings('wall', { ...WALL_RAIL, ...WALL, RAIL_T: 0.5 }).join(' ')).toMatch(/snap/);
     // A 1 mm strip leaves the skirt 1.3 mm between the right wall and the teeth: 0.8 + 0.15 fit, 1.2 do not.
-    const thin = { ...WALL, ...WALL_RAIL, STRIP_T: 1, DIFFUSER_T: 1.2, DIFFUSER_LEDGE: 1, DIFFUSER_CLEARANCE: 0.15 };
+    const thin = { ...WALL_RAIL, ...WALL, STRIP_T: 1, DIFFUSER_T: 1.2, DIFFUSER_LEDGE: 1, DIFFUSER_CLEARANCE: 0.15 };
     expect(mountWarnings('wall', { ...thin, DIFFUSER_SKIRT_T: 0.8 })).toEqual([]);
     expect(mountWarnings('wall', { ...thin, DIFFUSER_SKIRT_T: 1.2 }).join(' ')).toMatch(/does not go down/);
     expect(mountWarnings('wall', { ...thin, DIFFUSER_SKIRT_T: 1.2, RAIL_SIDES: 'left' })).toEqual([]);
     // The height proposed for a strip never earns the warning: 5 mm COB, 10 and 12 mm strips.
     expect([5, 10, 12].map(wallRailHeight)).toEqual([1.3, 2.5, 2.5]);
     for (const w of [5, 8, 10, 12]) {
-      const fit = { STRIP_W: w, STRIP_T: 2, ...wallMountChannel(w, 5.4), ...WALL_RAIL, RAIL_H: wallRailHeight(w) };
+      const fit = { STRIP_W: w, STRIP_T: 2, ...wallMountChannel(w, 5.4), ...WALL_RAIL, RAIL_H: wallRailHeight(w), STRIP_LEAN: 0, CATCH_OUT: 0 };
       expect(mountWarnings('wall', fit), `strip ${w}`).toEqual([]);
     }
     const floor = await buildBendTest({ kind: 'arcs', params: COB });
     expect(floor.railTeeth).toBe(0);
     floor.manifold.delete();
   });
+
+  it('leaning strip: foot away from the wall, top lower, and a catch holds it by a fraction of a millimetre', () => {
+    expect(leanGeometry({ STRIP_W: 10, STRIP_T: 1 })).toEqual({ foot: 0, top: 10, thick: 1, rise: 0 });
+    const g = leanGeometry({ STRIP_W: 10, STRIP_T: 1, STRIP_LEAN: 12, CATCH_OUT: 0.8 });
+    expect(g.foot).toBeCloseTo(2.079, 3);
+    expect(g.top).toBeCloseTo(9.781, 3);
+    expect(g.thick).toBeCloseTo(1.022, 3);
+    // To get out from under the catch the top edge turns around the foot and rises this much.
+    expect(g.rise).toBeCloseTo(0.136, 3);
+    // More lean, or a deeper catch, holds more.
+    expect(leanGeometry({ STRIP_W: 10, STRIP_T: 1, STRIP_LEAN: 20, CATCH_OUT: 0.8 }).rise).toBeGreaterThan(g.rise);
+    expect(leanGeometry({ STRIP_W: 10, STRIP_T: 1, STRIP_LEAN: 12, CATCH_OUT: 1.2 }).rise).toBeGreaterThan(g.rise);
+    const p = resolveBendTestParams(LEANING);
+    expect(mountWarnings('wall', p)).toEqual([]);
+    expect(mountWarnings('wall', { ...p, STRIP_LEAN: 0 }).join(' ')).toMatch(/does not hold a strip that stands upright/);
+    expect(mountWarnings('wall', { ...p, STRIP_LEAN: 25 }).join(' ')).toMatch(/rides up or down/);
+    expect(mountWarnings('wall', { ...p, CATCH_GAP: 0.3 }).join(' ')).toMatch(/hold the strip by/);
+    expect(mountWarnings('wall', { ...p, CATCH_H: 4 }).join(' ')).toMatch(/reach the diffuser/);
+    expect(mountWarnings('wall', { ...p, STRIP_T: 2.5 }).join(' ')).toMatch(/cannot be pressed in/);
+  });
+
+  for (const kind of KINDS) {
+    it(`${kind}: leaning strip: a wedge along both walls, the teeth in front of it, catches above; diffuser untouched`, async () => {
+      const p = resolveBendTestParams(LEANING);
+      const g = leanGeometry(p);
+      const upright = { ...LEANING, STRIP_LEAN: 0, CATCH_OUT: 0 };
+      const full = await buildBendTest({ kind, mount: 'wall', params: LEANING });
+      const wedged = await buildBendTest({ kind, mount: 'wall', params: { ...LEANING, CATCH_OUT: 0, RAIL_H: 0 } });
+      const bare = await buildBendTest({ kind, mount: 'wall', params: { ...upright, RAIL_H: 0 } });
+      const railed = await buildBendTest({ kind, mount: 'wall', params: upright });
+      try {
+        for (const r of [full, wedged]) {
+          expect(r.status).toBe('NoError');
+          expect(r.manifold.decompose()).toHaveLength(1);
+          expect(r.pieces[0]!.genus).toBe(HOLES);
+          expect(r.bounds.max).toEqual(bare.bounds.max);
+          expect(r.bounds.min).toEqual(bare.bounds.min);
+          expect(r.warnings).toEqual([]);
+        }
+        // The wedge: a triangle foot × top along both walls of the whole path (less where the holes are).
+        const wedge = wedged.manifold.volume() - bare.manifold.volume();
+        const triangle = (g.foot * g.top) / 2;
+        expect(wedge / (2 * full.pathLength * triangle)).toBeGreaterThan(0.8);
+        expect(wedge / (2 * full.pathLength * triangle)).toBeLessThan(1.15);
+        // Thick at the floor, nothing at the top of the strip: the channel opens upwards.
+        const low = wedged.manifold.slice(p.FLOOR + 0.2);
+        const high = wedged.manifold.slice(p.FLOOR + g.top + 0.3);
+        expect((low.area() - high.area()) / (2 * full.pathLength)).toBeGreaterThan(g.foot * 0.75);
+        expect((low.area() - high.area()) / (2 * full.pathLength)).toBeLessThan(g.foot * 1.1);
+        low.delete();
+        high.delete();
+        // As many teeth and catches as before, a pair at every station.
+        expect(full.railTeeth).toBe(railed.railTeeth);
+        expect(full.catches).toBe(full.railTeeth);
+        expect(wedged.catches).toBe(0);
+        const extras = full.manifold.volume() - wedged.manifold.volume();
+        const each = p.RAIL_L * (p.RAIL_T * p.RAIL_H + p.CATCH_OUT * p.CATCH_H);
+        expect(extras / (full.railTeeth * each)).toBeGreaterThan(0.6);
+        expect(extras / (full.railTeeth * each)).toBeLessThan(1.4);
+        // The catches are under the plate: the diffuser is the plain plate it was, and still goes in.
+        expect(full.diffuser!.volume()).toBeCloseTo(bare.diffuser!.volume(), 6);
+        const inPlate = p.FLOOR + p.CHANNEL_DEPTH - p.DIFFUSER_T / 2;
+        const underCatch = p.FLOOR + g.top + p.CATCH_GAP + p.CATCH_H / 2;
+        expect(underCatch + p.CATCH_H / 2).toBeLessThan(p.FLOOR + p.CHANNEL_DEPTH - p.DIFFUSER_T);
+        const [a, b, c, d] = [full.manifold.slice(inPlate), bare.manifold.slice(inPlate), full.manifold.slice(underCatch), bare.manifold.slice(underCatch)];
+        expect(a.area()).toBeCloseTo(b.area(), 6);
+        expect((c.area() - d.area()) / (full.catches * p.RAIL_L * p.CATCH_OUT)).toBeGreaterThan(0.6);
+        for (const cs of [a, b, c, d]) cs.delete();
+      } finally {
+        for (const r of [full, wedged, bare, railed]) {
+          r.manifold.delete();
+          r.diffuser?.delete();
+        }
+      }
+    }, 60_000);
+  }
 
   it('parts D and E do not exist on the wall', async () => {
     await expect(buildBendTest({ kind: 'bank', mount: 'wall' })).rejects.toThrow(/floor/);

@@ -5,9 +5,9 @@ import type { EdgeProfile } from '../config';
 import { meshToStl, type StlMesh } from '../export/stl';
 import {
   buildBendTest,
+  leanGeometry,
   MOUNT_KINDS,
   resolveBendTestParams,
-  wallDiffuserTeethHeight,
   wallMountChannel,
   wallRailHeight,
   type BendTestKind,
@@ -47,6 +47,10 @@ const PARAM_KEYS = [
   'RAIL_L',
   'RAIL_PITCH',
   'RAIL_STRAIGHT_PITCH',
+  'STRIP_LEAN',
+  'CATCH_OUT',
+  'CATCH_H',
+  'CATCH_GAP',
   'CHAMFER_SIZE',
   'CHAMFER_ANGLE',
   'LAYER_STEP',
@@ -94,7 +98,6 @@ mountSelect.addEventListener('change', () => {
       input('CHANNEL_DEPTH').value = String(channel.CHANNEL_DEPTH);
       // Teeth low enough for this strip: on the 5 mm COB the LEDs start 1.5 mm from the edge.
       input('RAIL_H').value = String(wallRailHeight(stripW));
-      input('DIFFUSER_TEETH_H').value = String(wallDiffuserTeethHeight(stripW));
     }
   } else if (floorChannel) {
     input('CHANNEL_W').value = floorChannel.CHANNEL_W;
@@ -215,9 +218,13 @@ function readParams(): Partial<BendTestParams> {
       key === 'RAIL_H' ||
       key === 'RAIL_GAP' ||
       key === 'RAIL_STRAIGHT_PITCH' ||
+      key === 'STRIP_LEAN' ||
+      key === 'CATCH_OUT' ||
       key.startsWith('DIFFUSER_')
         ? 0
-        : Number.MIN_VALUE;
+        : key === 'CATCH_GAP'
+          ? -Infinity
+          : Number.MIN_VALUE;
     if (Number.isFinite(value) && value >= min) params[key] = value;
   }
   params.EDGE_PROFILE = profileSelect.value as EdgeProfile;
@@ -283,7 +290,17 @@ async function generate(): Promise<void> {
         );
       }
       lines.push(...describe(piece.label, result, mesh));
-      if (mount === 'wall') lines.push(result.railTeeth > 0 ? `Binario: ${result.railTeeth} denti` : 'Binario: nessuno (RAIL_H 0)');
+      if (mount === 'wall') {
+        lines.push(result.railTeeth > 0 ? `Binario: ${result.railTeeth} denti` : 'Binario: nessuno (RAIL_H 0)');
+        const full = resolveBendTestParams(params);
+        if (full.STRIP_LEAN > 0) {
+          const lean = leanGeometry(full);
+          lines.push(
+            `Striscia inclinata di ${full.STRIP_LEAN}°: piede a ${lean.foot.toFixed(2)} mm dalla parete, cima a ${lean.top.toFixed(2)} mm dal fondo` +
+              (result.catches > 0 ? ` · ${result.catches} ganci, tenuta ${(lean.rise - full.CATCH_GAP).toFixed(2)} mm` : ''),
+          );
+        }
+      }
       ok &&= result.status === 'NoError' && result.pieces.every((p) => p.genus === result.expectedHoles);
       if (result.status === 'NoError') {
         const widths = result.pieces.map((p) => p.channelW.toFixed(1)).join('-');
