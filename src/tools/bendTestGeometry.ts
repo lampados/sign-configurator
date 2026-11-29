@@ -13,6 +13,10 @@
 // teeth, so on a bend it is held by the part and not only by its adhesive. The teeth are along both
 // walls, so the strip can go on either, and only where the path bends: on a straight the adhesive is
 // enough. They stay off the corners and the wire holes.
+// The foot is not enough when the top of the strip leans into the channel. Nothing printed on the wall
+// can stop that: the top moves inwards and down, never up against a catch. So the diffuser has teeth
+// too, going down from the plate in front of the top of the strip, over the teeth of the floor. No
+// skirt any more: the diffuser is the same whichever wall the strip is on.
 // Markers without text: through holes in the floor before every bend, notches on the outer edge.
 // As in the sign: DIN/DOUT wire slots over the whole end of the channel (holes.ts).
 import type { Box, CrossSection, ErrorStatus, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
@@ -67,7 +71,7 @@ export const WALL_MOUNT_MIN_W = 10;
 
 /** Wall mount: step the diffuser rests on, mm. Wider than a print tolerance, narrower than the wall. */
 export const WALL_DIFFUSER_LEDGE = 1.0;
-/** Wall mount: skirt of the diffuser, two 0.4 mm perimeters. */
+/** Wall mount: skirt of the diffuser when it has one, two 0.4 mm perimeters. Off by default in the kit. */
 export const WALL_DIFFUSER_SKIRT_T = 0.8;
 
 /** Channel that suits a strip `stripW` wide standing on the wall. */
@@ -90,12 +94,17 @@ export const WALL_RAIL = {
   RAIL_PITCH: 8,
   RAIL_STRAIGHT_PITCH: 0,
   RAIL_SIDES: 'both',
+  DIFFUSER_TEETH_H: 1.5,
 } as const satisfies RailParams;
 /** Teeth never taller than this share of the strip: above it they shade the LEDs. */
 export const RAIL_MAX_SHARE = 0.3;
 /** Height of the teeth that suits a strip `stripW` wide: a quarter of it, RAIL_H at most. */
 export function wallRailHeight(stripW: number): number {
   return Math.min(WALL_RAIL.RAIL_H, Math.round(stripW * 2.5) / 10);
+}
+/** How far the teeth of the diffuser go down over a strip `stripW` wide: a quarter of it, 1.5 mm at most. */
+export function wallDiffuserTeethHeight(stripW: number): number {
+  return Math.min(WALL_RAIL.DIFFUSER_TEETH_H, Math.round(stripW * 2.5) / 10);
 }
 /** Under this radius the path is a bend, with a tooth every RAIL_PITCH: there the strip pulls away. */
 export const RAIL_TIGHT_RADIUS = 60;
@@ -150,6 +159,13 @@ export function mountWarnings(
       out.push(`RAIL_H ${railH} mm: the teeth cover the LEDs of a strip ${p.STRIP_W} mm wide.`);
     }
     if (railT < 0.8) out.push(`RAIL_T ${railT} mm: thinner than two perimeters, the teeth snap.`);
+  }
+  const over = plate > 0 ? Math.max(p.DIFFUSER_TEETH_H ?? 0, 0) : 0;
+  if (over > p.STRIP_W * RAIL_MAX_SHARE + 1e-9) {
+    out.push(`DIFFUSER_TEETH_H ${over} mm: the teeth of the diffuser cover the LEDs of a strip ${p.STRIP_W} mm wide.`);
+  }
+  if (over > 0 && room < p.STRIP_W) {
+    out.push('The teeth of the diffuser land on the strip: the channel is too shallow for it.');
   }
   return out;
 }
@@ -210,6 +226,8 @@ export interface DiffuserSkirtParams {
  * thickness. RAIL_GAP: air between the strip and the teeth, on top of STRIP_T. RAIL_L: length of a
  * tooth along the path. RAIL_PITCH: distance between teeth on a bend. RAIL_STRAIGHT_PITCH: the same on
  * a straight (0 = no teeth on the straights). RAIL_SIDES: the walls with teeth, looking from DIN to DOUT.
+ * DIFFUSER_TEETH_H: how far the teeth under the diffuser go down over the top of the strip (0 = none);
+ * they are as thick and long as the ones of the floor, and above them.
  */
 export type RailSides = 'both' | 'left' | 'right';
 export interface RailParams {
@@ -220,6 +238,7 @@ export interface RailParams {
   RAIL_PITCH: number;
   RAIL_STRAIGHT_PITCH: number;
   RAIL_SIDES: RailSides;
+  DIFFUSER_TEETH_H: number;
 }
 
 export type BendTestParams = DiffuserSkirtParams & RailParams & Pick<
@@ -284,6 +303,8 @@ export interface BendTestResult {
   chamfer: ChamferPlan;
   /** Wall mount with RAIL_H > 0: teeth of the rail on each piece. 0 without a rail. */
   railTeeth: number;
+  /** Wall mount with DIFFUSER_TEETH_H > 0: teeth under each diffuser. */
+  diffuserTeeth: number;
 }
 
 export interface Bend {
@@ -657,6 +678,8 @@ interface Piece {
   outline: CrossSection;
   /** Teeth of the rail (wall mount). */
   railTeeth: number;
+  /** Teeth under the diffuser (wall mount). */
+  diffuserTeeth: number;
   /** Wall mount: diffuser in its place on the housing. */
   diffuser: Manifold | undefined;
 }
@@ -1000,7 +1023,17 @@ export function railSection(
   channel: CrossSection,
   p: Pick<BendTestParams, 'CHANNEL_W' | 'STRIP_T' | 'RAIL_H' | 'RAIL_T' | 'RAIL_GAP' | 'RAIL_L' | 'RAIL_PITCH' | 'RAIL_STRAIGHT_PITCH' | 'RAIL_SIDES' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'>,
 ): { section: CrossSection; teeth: number } | null {
-  if (!(p.RAIL_H > 0) || !(p.RAIL_T > 0)) return null;
+  return p.RAIL_H > 0 ? teethSection(wasm, path, channel, p) : null;
+}
+
+/** The footprint shared by the teeth of the floor and the ones of the diffuser. */
+function teethSection(
+  wasm: ManifoldToplevel,
+  path: CenterPath,
+  channel: CrossSection,
+  p: Pick<BendTestParams, 'CHANNEL_W' | 'STRIP_T' | 'RAIL_T' | 'RAIL_GAP' | 'RAIL_L' | 'RAIL_PITCH' | 'RAIL_STRAIGHT_PITCH' | 'RAIL_SIDES' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'>,
+): { section: CrossSection; teeth: number } | null {
+  if (!(p.RAIL_T > 0)) return null;
   const stations = railStations(path, p);
   if (stations.length === 0) return null;
   const temps: CrossSection[] = [];
@@ -1058,7 +1091,8 @@ function rightSide(wasm: ManifoldToplevel, path: CenterPath, reach: number): Cro
 
 /**
  * Diffuser of the wall mount, in its place: a plate DIFFUSER_T thick in the seat (or in the channel,
- * without a step) and, under it, a skirt DIFFUSER_SKIRT_T thick against the right wall, down to
+ * without a step), under it teeth in front of the top of the strip (DIFFUSER_TEETH_H over it, above the
+ * teeth of the floor) and, with DIFFUSER_SKIRT_T, a skirt that thick against the right wall, down to
  * SKIRT_FLOOR_GAP from the floor.
  */
 function wallDiffuser(
@@ -1067,7 +1101,7 @@ function wallDiffuser(
   channel: CrossSection,
   seat: CrossSection,
   p: BendTestParams,
-): Manifold {
+): { solid: Manifold; teeth: number } {
   const { Manifold } = wasm;
   const temps: { delete(): void }[] = [];
   const keep = <T extends { delete(): void }>(x: T): T => (temps.push(x), x);
@@ -1077,9 +1111,20 @@ function wallDiffuser(
       clearance > 0 ? keep(section.offset(-clearance, 'Round', 2, ROUND_SEGMENTS)) : section;
     const top = totalHeight(p);
     const plate = keep(keep(shrink(seat).extrude(p.DIFFUSER_T)).translate([0, 0, top - p.DIFFUSER_T]));
+    const parts: Manifold[] = [plate];
+    // From the plate down to DIFFUSER_TEETH_H below the top edge of the strip, never to the floor.
+    const under = top - p.DIFFUSER_T;
+    const reach = Math.min(under - (p.FLOOR + p.STRIP_W - Math.max(p.DIFFUSER_TEETH_H, 0)), under - p.FLOOR - SKIRT_FLOOR_GAP);
+    const grip = p.DIFFUSER_TEETH_H > 0 && reach > 0 ? teethSection(wasm, path, channel, p) : null;
+    if (grip) {
+      keep(grip.section);
+      // 0.01 into the plate: one solid, not two touching ones.
+      parts.push(keep(keep(grip.section.extrude(reach + 0.01)).translate([0, 0, under - reach])));
+    }
+    const teeth = grip?.teeth ?? 0;
     const skirtT = Math.max(p.DIFFUSER_SKIRT_T, 0);
     const skirtH = p.CHANNEL_DEPTH - p.DIFFUSER_T - SKIRT_FLOOR_GAP;
-    if (!(skirtT > 0) || !(skirtH > 0)) return Manifold.union([plate]);
+    if (!(skirtT > 0) || !(skirtH > 0)) return { solid: Manifold.union(parts), teeth };
     const inner = shrink(channel);
     const core = keep(inner.offset(-skirtT, 'Round', 2, ROUND_SEGMENTS));
     const ring = keep(inner.subtract(core));
@@ -1087,7 +1132,7 @@ function wallDiffuser(
     const band = keep(ring.intersect(side));
     // 0.01 into the plate: one solid, not two touching ones.
     const skirt = keep(keep(band.extrude(skirtH + 0.01)).translate([0, 0, p.FLOOR + SKIRT_FLOOR_GAP]));
-    return Manifold.union([plate, skirt]);
+    return { solid: Manifold.union([...parts, skirt]), teeth };
   } finally {
     for (const t of new Set(temps)) t.delete();
   }
@@ -1146,7 +1191,7 @@ function buildPiece(
       solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
     }
     const diffuser = mount === 'wall' && p.DIFFUSER_T > 0 ? wallDiffuser(wasm, path, channel, seat ?? channel, p) : undefined;
-    return { solid, outline, diffuser, railTeeth: rail?.teeth ?? 0 };
+    return { solid, outline, diffuser: diffuser?.solid, railTeeth: rail?.teeth ?? 0, diffuserTeeth: diffuser?.teeth ?? 0 };
   } finally {
     for (const t of new Set(temps)) t.delete();
   }
@@ -1204,7 +1249,8 @@ export function resolveBendTestParams(overrides: Partial<BendTestParams> = {}): 
     DIFFUSER_T: DEFAULT_PARAMS.DIFFUSER_T,
     DIFFUSER_CLEARANCE: DEFAULT_PARAMS.DIFFUSER_CLEARANCE,
     DIFFUSER_LEDGE: WALL_DIFFUSER_LEDGE,
-    DIFFUSER_SKIRT_T: WALL_DIFFUSER_SKIRT_T,
+    // No skirt: with teeth on both walls the diffuser does not have a side.
+    DIFFUSER_SKIRT_T: 0,
     ...WALL_RAIL,
     EDGE_PROFILE: DEFAULT_PARAMS.EDGE_PROFILE,
     CHAMFER_SIZE: DEFAULT_PARAMS.CHAMFER_SIZE,
@@ -1281,6 +1327,7 @@ export async function buildBendTest(options: BendTestOptions): Promise<BendTestR
       expectedHoles: expectedHoleCount(path) - (mount === 'wall' && !(wallWireHoleD(base) > 0) ? wireSlots(path).length : 0),
       chamfer,
       railTeeth: pieces[0]?.railTeeth ?? 0,
+      diffuserTeeth: pieces[0]?.diffuserTeeth ?? 0,
     };
   } finally {
     for (const pc of pieces) {

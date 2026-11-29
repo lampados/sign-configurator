@@ -1531,9 +1531,17 @@ describes the generator before this date.
   None on a corner (one before and one after it) or at the ends, where the wires go down. Not
   continuous: a strip cannot be threaded into a continuous slot on a whole letter. `railStations` and
   `railSection` in `src/tools/bendTestGeometry.ts`. **To be printed and tried in hand before it goes
-  into the generator**; open: the skirt always goes down the right wall, so a strip on the right wall
-  has its LEDs facing the bare left wall (the diffuser needs a side of its own); whether a lip at the
-  top of the wall is needed as well.
+  into the generator**.
+- **Teeth under the diffuser, no skirt, in the bend test only** (29 November 2026). The rail holds the
+  foot of the strip; its top can still lean into the channel, and nothing printed on the wall stops it
+  (the top moves inwards and down, never up against a catch). So the diffuser of the kit has teeth of
+  its own: under the plate, above every tooth of the rail, same thickness, length and sides, going down
+  in front of the strip to `DIFFUSER_TEETH_H` (1.5 mm; a quarter of `STRIP_W` at most; 0 = none) below
+  its top edge. Printed plate down, they are plain posts. The strip is locked when the diffuser goes on.
+  The kit has **no skirt** by default (`DIFFUSER_SKIRT_T` 0 there): the diffuser is the same whichever
+  wall the strip is on. Without the white skirt the black wall facing the LEDs absorbs light: a strip
+  with a white PCB or a coat of white paint in the channel before mounting. The generator still has the
+  skirt until the kit is tried in hand.
 
 ### 18.1 Mounting points on the grid of the pegboard
 

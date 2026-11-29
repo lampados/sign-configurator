@@ -7,6 +7,7 @@ import {
   buildBendTest,
   MOUNT_KINDS,
   resolveBendTestParams,
+  wallDiffuserTeethHeight,
   wallMountChannel,
   wallRailHeight,
   type BendTestKind,
@@ -39,6 +40,7 @@ const PARAM_KEYS = [
   'DIFFUSER_LEDGE',
   'DIFFUSER_CLEARANCE',
   'DIFFUSER_SKIRT_T',
+  'DIFFUSER_TEETH_H',
   'RAIL_H',
   'RAIL_T',
   'RAIL_GAP',
@@ -92,6 +94,7 @@ mountSelect.addEventListener('change', () => {
       input('CHANNEL_DEPTH').value = String(channel.CHANNEL_DEPTH);
       // Teeth low enough for this strip: on the 5 mm COB the LEDs start 1.5 mm from the edge.
       input('RAIL_H').value = String(wallRailHeight(stripW));
+      input('DIFFUSER_TEETH_H').value = String(wallDiffuserTeethHeight(stripW));
     }
   } else if (floorChannel) {
     input('CHANNEL_W').value = floorChannel.CHANNEL_W;
@@ -292,7 +295,10 @@ async function generate(): Promise<void> {
           const diffuserMesh = result.diffuser.getMesh();
           const ready = result.diffuser.status() === 'NoError';
           ok &&= ready;
-          lines.push(`Diffusore ${piece.label}: ${result.diffuser.status()} · ${diffuserMesh.triVerts.length / 3} triangoli`);
+          lines.push(
+            `Diffusore ${piece.label}: ${result.diffuser.status()} · ${diffuserMesh.triVerts.length / 3} triangoli` +
+              (result.diffuserTeeth > 0 ? ` · ${result.diffuserTeeth} denti` : ''),
+          );
           if (ready) {
             diffuserMeshes.push(diffuserMesh);
             diffuserStls[piece.kind] = {

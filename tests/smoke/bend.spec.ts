@@ -63,7 +63,10 @@ test('bend-test: with the strip on the wall only parts A and B are generated', a
   const [plain] = await Promise.all([page.waitForEvent('download'), page.locator('#download-arcs').click()]);
   expect(readFileSync((await plain.path())!).readUInt32LE(80)).toBeLessThan(withRail);
 
-  // The wall mount comes with its diffuser, a second STL.
+  // The wall mount comes with its diffuser, a second STL, with teeth that hold the top of the strip.
+  await page.locator('input[name="RAIL_H"]').fill('1.3');
+  await page.locator('#controls button[type="submit"]').click();
+  await expect(page.locator('#report')).toContainText(/Diffusore A \(archi\): NoError · \d+ triangoli · \d+ denti/);
   await expect(page.locator('#download-diffuser-arcs')).toBeEnabled();
   await expect(page.locator('#download-diffuser-corners')).toBeEnabled();
   const [diffuser] = await Promise.all([

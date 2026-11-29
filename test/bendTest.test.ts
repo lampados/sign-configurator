@@ -17,6 +17,8 @@ import {
   railStations,
   resolveBendTestParams,
   SKIRT_FLOOR_GAP,
+  WALL_DIFFUSER_SKIRT_T,
+  wallDiffuserTeethHeight,
   WALL_RAIL,
   wallRailHeight,
   wallWireHoleD,
@@ -468,9 +470,10 @@ describe('bend test: strip on the wall', () => {
   });
 
   for (const kind of KINDS) {
-    it(`${kind}: the diffuser is one closed solid, print-ready, as tall as plate + skirt`, async () => {
-      const p = resolveBendTestParams(WALL);
-      const r = await buildBendTest({ kind, mount: 'wall', params: WALL });
+    it(`${kind}: with a skirt the diffuser is one closed solid, print-ready, as tall as plate + skirt`, async () => {
+      const skirted = { ...WALL, DIFFUSER_SKIRT_T: WALL_DIFFUSER_SKIRT_T };
+      const p = resolveBendTestParams(skirted);
+      const r = await buildBendTest({ kind, mount: 'wall', params: skirted });
       try {
         const d = r.diffuser!;
         expect(d).toBeDefined();
@@ -514,8 +517,48 @@ describe('bend test: strip on the wall', () => {
     }
   });
 
-  it('DIFFUSER_SKIRT_T 0: plate only. DIFFUSER_T 0 or strip on the floor: no diffuser', async () => {
-    const plate = await buildBendTest({ kind: 'corners', mount: 'wall', params: { ...WALL, DIFFUSER_SKIRT_T: 0 } });
+  for (const kind of KINDS) {
+    it(`${kind}: no skirt by default; the diffuser has teeth over the top of the strip, above the rail`, async () => {
+      const p = resolveBendTestParams(WALL);
+      expect(p.DIFFUSER_SKIRT_T).toBe(0);
+      const toothed = await buildBendTest({ kind, mount: 'wall', params: WALL });
+      const flat = await buildBendTest({ kind, mount: 'wall', params: { ...WALL, DIFFUSER_TEETH_H: 0 } });
+      try {
+        const d = toothed.diffuser!;
+        expect(d.status()).toBe('NoError');
+        expect(d.decompose()).toHaveLength(1);
+        expect(toothed.diffuserTeeth).toBe(toothed.railTeeth);
+        expect(flat.diffuserTeeth).toBe(0);
+        // Printed plate down, teeth up: from the plate to DIFFUSER_TEETH_H below the top of the strip.
+        const reach = p.CHANNEL_DEPTH - p.DIFFUSER_T - p.STRIP_W + p.DIFFUSER_TEETH_H;
+        const box = d.boundingBox();
+        expect(box.min[2]).toBeCloseTo(0, 6);
+        expect(box.max[2]).toBeCloseTo(p.DIFFUSER_T + reach, 2);
+        const tooth = p.RAIL_L * p.RAIL_T * reach;
+        const added = d.volume() - flat.diffuser!.volume();
+        expect(added).toBeGreaterThan(toothed.diffuserTeeth * tooth * 0.6);
+        expect(added).toBeLessThan(toothed.diffuserTeeth * tooth * 1.4);
+        // The housing is the same: the teeth of the diffuser are its own.
+        expect(toothed.manifold.volume()).toBeCloseTo(flat.manifold.volume(), 6);
+      } finally {
+        for (const r of [toothed, flat]) {
+          r.manifold.delete();
+          r.diffuser?.delete();
+        }
+      }
+    });
+  }
+
+  it('teeth of the diffuser too long for the strip are reported; the proposed ones never', () => {
+    expect([5, 10, 12].map(wallDiffuserTeethHeight)).toEqual([1.3, 1.5, 1.5]);
+    const base = { ...resolveBendTestParams(WALL) };
+    expect(mountWarnings('wall', base)).toEqual([]);
+    expect(mountWarnings('wall', { ...base, DIFFUSER_TEETH_H: 5 }).join(' ')).toMatch(/teeth of the diffuser cover the LEDs/);
+    expect(mountWarnings('wall', { ...base, DIFFUSER_TEETH_H: 5, DIFFUSER_T: 0 })).toEqual([]);
+  });
+
+  it('DIFFUSER_SKIRT_T and DIFFUSER_TEETH_H 0: plate only. DIFFUSER_T 0 or strip on the floor: no diffuser', async () => {
+    const plate = await buildBendTest({ kind: 'corners', mount: 'wall', params: { ...WALL, DIFFUSER_SKIRT_T: 0, DIFFUSER_TEETH_H: 0 } });
     const none = await buildBendTest({ kind: 'corners', mount: 'wall', params: { ...WALL, DIFFUSER_T: 0 } });
     const floor = await buildBendTest({ kind: 'corners', params: COB });
     try {
