@@ -72,6 +72,14 @@
             <label>RAIL_GAP <input name="RAIL_GAP" type="number" step="0.05" min="0" /></label>
             <label>RAIL_L <input name="RAIL_L" type="number" step="0.5" min="1" /></label>
             <label>RAIL_PITCH <input name="RAIL_PITCH" type="number" step="1" min="4" /></label>
+            <label>RAIL_STRAIGHT_PITCH <input name="RAIL_STRAIGHT_PITCH" type="number" step="1" min="0" /></label>
+            <label>RAIL_SIDES
+              <select name="RAIL_SIDES">
+                <option value="both">both: denti sulle due pareti</option>
+                <option value="left">left: solo parete sinistra</option>
+                <option value="right">right: solo parete destra</option>
+              </select>
+            </label>
           </fieldset>
           <fieldset>
             <legend>Bordi</legend>
@@ -103,7 +111,7 @@
           <dt>Diffusore wall</dt>
           <dd>Da stampare in bianco. Una piastra spessa DIFFUSER_T che appoggia su un gradino largo DIFFUSER_LEDGE scavato in cima alle pareti, così non cade nel canale. Sotto, una gonna spessa DIFFUSER_SKIRT_T scende lungo la parete destra (guardando da DIN a DOUT) e fa da riflettore: la striscia va sulla parete sinistra, LED verso la gonna. L'STL è già capovolto per la stampa: piastra sul piatto, gonna in alto. DIFFUSER_T 0 = nessun diffusore; DIFFUSER_SKIRT_T 0 = solo piastra. Nell'anteprima i diffusori stanno a destra dei pezzi.</dd>
           <dt>Binario wall</dt>
-          <dd>Denti bassi che salgono dal fondo, a STRIP_T + RAIL_GAP dalla parete sinistra (quella della striscia): il piede della striscia si infila tra parete e denti, così in curva la tiene il pezzo e non solo l'adesivo. Alti RAIL_H (0 = nessun binario), spessi RAIL_T, lunghi RAIL_L. Sui dritti uno ogni RAIL_PITCH; dove il percorso piega sotto R60 uno ogni terzo di RAIL_PITCH. Nessun dente sugli spigoli (uno subito prima e uno subito dopo) né sui capi, dove scendono i fili. Vanno tenuti sotto i LED: passando a wall RAIL_H viene proposto a un quarto di STRIP_W, al massimo 2,5 mm. Sulla S del pezzo A si vede dove bastano e dove no: la parete della striscia è una volta interna e una esterna alla curva.</dd>
+          <dd>Denti bassi che salgono dal fondo, a STRIP_T + RAIL_GAP dalle pareti: il piede della striscia si infila tra parete e denti, così in curva la tiene il pezzo e non solo l'adesivo. Con RAIL_SIDES both stanno sulle due pareti e la striscia si monta su una o sull'altra; la gonna del diffusore scende nella fessura della parete destra, quindi deve starci (gonna + gioco non oltre STRIP_T + RAIL_GAP). Alti RAIL_H (0 = nessun binario), spessi RAIL_T, lunghi RAIL_L. Solo dove il percorso piega sotto R60, uno ogni RAIL_PITCH; sui dritti nessuno, oppure uno ogni RAIL_STRAIGHT_PITCH se non è 0. Nessun dente sugli spigoli (uno subito prima e uno subito dopo) né sui capi, dove scendono i fili. Vanno tenuti sotto i LED: passando a wall RAIL_H viene proposto a un quarto di STRIP_W, al massimo 2,5 mm.</dd>
           <dt>Pezzo A, archi (a sinistra)</dt>
           <dd>Dritti di 30 e archi da 180° alternati: R40, R25, R15, R10, R7. Sugli archi il canale è più largo verso l'interno di s = HINGE_PITCH²/(8R).</dd>
           <dt>Pezzo B, angoli (a destra)</dt>

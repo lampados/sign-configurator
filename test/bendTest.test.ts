@@ -539,9 +539,12 @@ describe('bend test: strip on the wall', () => {
       const path = bendTestPath(kind, p.HINGE_PITCH);
       const stations = railStations(path, p);
       const gaps = stations.slice(1).map((st, i) => st.s - stations[i]!.s);
-      // Two teeth never touch, and no stretch is left longer than a pitch without one.
+      // Two teeth never touch.
       expect(Math.min(...gaps), kind).toBeGreaterThanOrEqual(p.RAIL_L + 1 - 1e-9);
-      expect(Math.max(...gaps), kind).toBeLessThanOrEqual(p.RAIL_PITCH + 1e-9);
+      // With a pitch for the straights as well, no stretch is left longer than that without a tooth.
+      const all = railStations(path, { ...p, RAIL_STRAIGHT_PITCH: 24 });
+      expect(Math.max(...all.slice(1).map((st, i) => st.s - all[i]!.s)), kind).toBeLessThanOrEqual(24 + 1e-9);
+      expect(all.length, kind).toBeGreaterThanOrEqual(stations.length);
       // Clear of the ends, where the wires go down through the round hole.
       expect(stations[0]!.s, kind).toBeGreaterThan(wallWireHoleD(p) + p.RAIL_L / 2);
       expect(path.length - stations[stations.length - 1]!.s, kind).toBeGreaterThan(wallWireHoleD(p) + p.RAIL_L / 2);
@@ -552,16 +555,32 @@ describe('bend test: strip on the wall', () => {
       const seat = channel.offset(-(p.STRIP_T + p.RAIL_GAP - 0.01), 'Round', 2, 96);
       const outside = rail.section.subtract(seat);
       expect(outside.area(), kind).toBeLessThan(0.01);
-      expect(rail.teeth, kind).toBe(stations.length);
+      // Along both walls: the strip goes on either. One wall only has half of them.
+      expect(rail.teeth, kind).toBe(stations.length * 2);
+      for (const side of ['left', 'right'] as const) {
+        const one = railSection(wasm, path, channel, { ...p, RAIL_SIDES: side })!;
+        expect(one.teeth, `${kind} ${side}`).toBe(stations.length);
+        expect(one.section.area() / rail.section.area(), `${kind} ${side}`).toBeGreaterThan(0.35);
+        expect(one.section.area() / rail.section.area(), `${kind} ${side}`).toBeLessThan(0.65);
+        one.section.delete();
+      }
       // About RAIL_L × RAIL_T each: on the inside of a bend a little less, on the outside a little more.
       const each = rail.section.area() / rail.teeth;
       expect(each, kind).toBeGreaterThan(p.RAIL_L * p.RAIL_T * 0.6);
       expect(each, kind).toBeLessThan(p.RAIL_L * p.RAIL_T * 1.4);
       for (const cs of [channel, seat, outside, rail.section]) cs.delete();
     }
-    // On the S of part A the teeth are closer than on a straight: more than one per pitch of path.
+    // Part A: teeth on the arcs only. Its 30 mm straights have none: every tooth is where the path turns.
     const arcs = bendTestPath('arcs', p.HINGE_PITCH);
-    expect(railStations(arcs, p).length).toBeGreaterThan((arcs.length / p.RAIL_PITCH) * 2);
+    const onArcs = railStations(arcs, p);
+    expect(onArcs.length).toBeGreaterThan(20);
+    for (const bend of arcs.bends) {
+      if (!bend.arc) continue;
+      const near = onArcs.filter((st) => Math.abs(Math.hypot(st.center[0] - bend.arc!.center[0], st.center[1] - bend.arc!.center[1]) - bend.arc!.radius) < 0.5);
+      expect(near.length, `R${bend.arc.radius}`).toBeGreaterThanOrEqual(2);
+    }
+    const straightOnly = railStations({ ...arcs, points: [arcs.points[0]!, [arcs.points[0]![0] + 200, arcs.points[0]![1]]] }, p);
+    expect(straightOnly).toEqual([]);
     // No tooth where the strip is folded.
     const corners = bendTestPath('corners', p.HINGE_PITCH);
     let along = 0;
@@ -607,6 +626,11 @@ describe('bend test: strip on the wall', () => {
     expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, CHANNEL_W: 5 }).join(' ')).toMatch(/cannot be pressed in/);
     expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, RAIL_H: 6 }).join(' ')).toMatch(/cover the LEDs/);
     expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, RAIL_T: 0.5 }).join(' ')).toMatch(/snap/);
+    // A 1 mm strip leaves the skirt 1.3 mm between the right wall and the teeth: 0.8 + 0.15 fit, 1.2 do not.
+    const thin = { ...WALL, ...WALL_RAIL, STRIP_T: 1, DIFFUSER_T: 1.2, DIFFUSER_LEDGE: 1, DIFFUSER_CLEARANCE: 0.15 };
+    expect(mountWarnings('wall', { ...thin, DIFFUSER_SKIRT_T: 0.8 })).toEqual([]);
+    expect(mountWarnings('wall', { ...thin, DIFFUSER_SKIRT_T: 1.2 }).join(' ')).toMatch(/does not go down/);
+    expect(mountWarnings('wall', { ...thin, DIFFUSER_SKIRT_T: 1.2, RAIL_SIDES: 'left' })).toEqual([]);
     // The height proposed for a strip never earns the warning: 5 mm COB, 10 and 12 mm strips.
     expect([5, 10, 12].map(wallRailHeight)).toEqual([1.3, 2.5, 2.5]);
     for (const w of [5, 8, 10, 12]) {

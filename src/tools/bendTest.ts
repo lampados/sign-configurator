@@ -12,6 +12,7 @@ import {
   type BendTestKind,
   type BendTestParams,
   type BendTestResult,
+  type RailSides,
   type StripMount,
 } from './bendTestGeometry';
 
@@ -43,6 +44,7 @@ const PARAM_KEYS = [
   'RAIL_GAP',
   'RAIL_L',
   'RAIL_PITCH',
+  'RAIL_STRAIGHT_PITCH',
   'CHAMFER_SIZE',
   'CHAMFER_ANGLE',
   'LAYER_STEP',
@@ -73,6 +75,8 @@ const input = (name: string): HTMLInputElement => form.elements.namedItem(name) 
 for (const key of PARAM_KEYS) input(key).value = String(DEFAULT_PARAMS[key]);
 const profileSelect = form.elements.namedItem('EDGE_PROFILE') as HTMLSelectElement;
 profileSelect.value = DEFAULT_PARAMS.EDGE_PROFILE;
+const railSidesSelect = form.elements.namedItem('RAIL_SIDES') as HTMLSelectElement;
+railSidesSelect.value = DEFAULT_PARAMS.RAIL_SIDES;
 const mountSelect = form.elements.namedItem('STRIP_MOUNT') as HTMLSelectElement;
 const currentMount = (): StripMount => (mountSelect.value === 'wall' ? 'wall' : 'floor');
 /** Channel typed for the floor mount, put back when leaving the wall mount. */
@@ -207,12 +211,14 @@ function readParams(): Partial<BendTestParams> {
       key === 'WIRE_HOLE_D' ||
       key === 'RAIL_H' ||
       key === 'RAIL_GAP' ||
+      key === 'RAIL_STRAIGHT_PITCH' ||
       key.startsWith('DIFFUSER_')
         ? 0
         : Number.MIN_VALUE;
     if (Number.isFinite(value) && value >= min) params[key] = value;
   }
   params.EDGE_PROFILE = profileSelect.value as EdgeProfile;
+  params.RAIL_SIDES = railSidesSelect.value as RailSides;
   return params;
 }
 
