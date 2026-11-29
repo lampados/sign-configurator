@@ -1518,6 +1518,17 @@ describes the generator before this date.
   choosing another strip takes back the ones the strip sets.
 - **Test kits.** The bend test and the anchor test keep their own measurements (COB on the floor, 5.4 mm
   channel) and still build both mounts.
+- **Rail, in the bend test only** (29 November 2026). On the first assembled sign the strip came off the
+  wall, mostly on the tight bends: there it is a spring that wants to go straight and only its adhesive
+  holds it. The wall mount of `bend-test.html` now has a **rail**: teeth rising from the floor at
+  `STRIP_T` + `RAIL_GAP` (0.3 mm) from the left wall, so that the foot of the strip slides between wall
+  and teeth. `RAIL_H` 2.5 mm tall (the page proposes a quarter of `STRIP_W`, 2.5 at most, to stay under
+  the LEDs; 0 = no rail), `RAIL_T` 1.2 mm thick, `RAIL_L` 6 mm long, following the wall. One every
+  `RAIL_PITCH` (24 mm) on a straight, one every third of that where the path bends under R60
+  (`RAIL_TIGHT_RADIUS`); none on a corner (one before and one after it) or at the ends, where the wires
+  go down. Not continuous: a strip cannot be threaded into a continuous slot on a whole letter.
+  `railStations` and `railSection` in `src/tools/bendTestGeometry.ts`. **To be printed and tried in hand
+  before it goes into the generator**; open: whether a lip at the top of the wall is needed as well.
 
 ### 18.1 Mounting points on the grid of the pegboard
 

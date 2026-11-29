@@ -8,6 +8,10 @@
 // The wall mount also gives a diffuser: a plate resting on a step of the housing (DIFFUSER_LEDGE), with a
 // skirt that goes down along the wall facing the LEDs. Printed in white it is the reflector, so the
 // housing stays in one colour.
+// The wall mount can also hold the strip with a rail: short teeth rising from the floor, one strip
+// thickness away from the wall the strip stands on. The foot of the strip slides between wall and
+// teeth, so on a bend it is held by the part and not only by its adhesive. The teeth are closer
+// together on the bends and stay off the corners and the wire holes.
 // Markers without text: through holes in the floor before every bend, notches on the outer edge.
 // As in the sign: DIN/DOUT wire slots over the whole end of the channel (holes.ts).
 import type { Box, CrossSection, ErrorStatus, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
@@ -73,11 +77,28 @@ export function wallMountChannel(stripW: number, channelW: number): { CHANNEL_W:
   };
 }
 
+/**
+ * Wall mount: the rail that holds the foot of the strip (mm). The teeth are low, so that they stay
+ * under the LEDs of a 10 mm strip, and thick enough to print as three perimeters.
+ */
+export const WALL_RAIL = { RAIL_H: 2.5, RAIL_T: 1.2, RAIL_GAP: 0.3, RAIL_L: 6, RAIL_PITCH: 24 } as const;
+/** Teeth never taller than this share of the strip: above it they shade the LEDs. */
+export const RAIL_MAX_SHARE = 0.3;
+/** Height of the teeth that suits a strip `stripW` wide: a quarter of it, RAIL_H at most. */
+export function wallRailHeight(stripW: number): number {
+  return Math.min(WALL_RAIL.RAIL_H, Math.round(stripW * 2.5) / 10);
+}
+/** Under this radius of the path the teeth are a third of RAIL_PITCH apart: there the strip pulls away. */
+export const RAIL_TIGHT_RADIUS = 60;
+/** A change of direction of more than this at one point of the path is a corner: no tooth on it. */
+const RAIL_CORNER_DEG = 15;
+
 /** Wall mount: what does not fit, in words. Empty with the strip on the floor. */
 export function mountWarnings(
   mount: StripMount,
   p: Pick<BendTestParams, 'CHANNEL_W' | 'CHANNEL_DEPTH' | 'STRIP_W' | 'STRIP_T'> &
-    Partial<Pick<BendTestParams, 'WALL' | 'DIFFUSER_T' | 'DIFFUSER_LEDGE' | 'DIFFUSER_CLEARANCE' | 'DIFFUSER_SKIRT_T'>>,
+    Partial<Pick<BendTestParams, 'WALL' | 'DIFFUSER_T' | 'DIFFUSER_LEDGE' | 'DIFFUSER_CLEARANCE' | 'DIFFUSER_SKIRT_T'>> &
+    Partial<RailParams>,
 ): string[] {
   if (mount !== 'wall') return [];
   const out: string[] = [];
@@ -100,6 +121,19 @@ export function mountWarnings(
   }
   if (plate > 0 && p.WALL !== undefined && p.WALL - ledge < MIN_SEAT_WALL) {
     out.push(`DIFFUSER_LEDGE ${ledge} mm leaves ${(p.WALL - ledge).toFixed(1)} mm of wall around the diffuser.`);
+  }
+  const railH = Math.max(p.RAIL_H ?? 0, 0);
+  if (railH > 0) {
+    const railT = Math.max(p.RAIL_T ?? WALL_RAIL.RAIL_T, 0);
+    const taken = p.STRIP_T + Math.max(p.RAIL_GAP ?? WALL_RAIL.RAIL_GAP, 0) + railT + skirt;
+    // A finger, or a tool, must still reach the floor between the teeth and the skirt.
+    if (p.CHANNEL_W - taken < 2) {
+      out.push(`Channel ${p.CHANNEL_W} mm wide: strip, rail and skirt take ${taken.toFixed(1)} mm, the strip cannot be pressed in.`);
+    }
+    if (railH > p.STRIP_W * RAIL_MAX_SHARE + 1e-9) {
+      out.push(`RAIL_H ${railH} mm: the teeth cover the LEDs of a strip ${p.STRIP_W} mm wide.`);
+    }
+    if (railT < 0.8) out.push(`RAIL_T ${railT} mm: thinner than two perimeters, the teeth snap.`);
   }
   return out;
 }
@@ -155,7 +189,20 @@ export interface DiffuserSkirtParams {
   DIFFUSER_SKIRT_T: number;
 }
 
-export type BendTestParams = DiffuserSkirtParams & Pick<
+/**
+ * Rail of the wall mount. RAIL_H: height of the teeth above the floor (0 = no rail). RAIL_T: their
+ * thickness. RAIL_GAP: air between the strip and the teeth, on top of STRIP_T. RAIL_L: length of a
+ * tooth along the path. RAIL_PITCH: distance between teeth on a straight; a third of it on a bend.
+ */
+export interface RailParams {
+  RAIL_H: number;
+  RAIL_T: number;
+  RAIL_GAP: number;
+  RAIL_L: number;
+  RAIL_PITCH: number;
+}
+
+export type BendTestParams = DiffuserSkirtParams & RailParams & Pick<
   Params,
   | 'CHANNEL_W'
   | 'CHANNEL_DEPTH'
@@ -215,6 +262,8 @@ export interface BendTestResult {
   expectedHoles: number;
   /** Effective chamfer (after validation) and its warnings. */
   chamfer: ChamferPlan;
+  /** Wall mount with RAIL_H > 0: teeth of the rail on each piece. 0 without a rail. */
+  railTeeth: number;
 }
 
 export interface Bend {
@@ -586,6 +635,8 @@ export function channelSection(
 interface Piece {
   solid: Manifold;
   outline: CrossSection;
+  /** Teeth of the rail (wall mount). */
+  railTeeth: number;
   /** Wall mount: diffuser in its place on the housing. */
   diffuser: Manifold | undefined;
 }
@@ -846,6 +897,115 @@ function wallWireHoles(wasm: ManifoldToplevel, channel: CrossSection, path: Cent
   });
 }
 
+/** A tooth of the rail: where it is along the path, and which way the path goes there. */
+export interface RailStation {
+  /** Distance from the start of the path, mm. */
+  s: number;
+  center: Vec2;
+  tangent: Vec2;
+}
+
+/**
+ * Where the teeth of the rail go. Every RAIL_PITCH on a straight, a third of that where the path
+ * bends tighter than RAIL_TIGHT_RADIUS: on a bend the strip is a spring that wants to go straight,
+ * and that is where it comes off. No tooth on a corner (the strip is folded there, a tooth would be
+ * in the fold): one just before and one just after. None at the ends, where the wires go down.
+ */
+export function railStations(
+  path: CenterPath,
+  p: Pick<BendTestParams, 'RAIL_L' | 'RAIL_PITCH' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D' | 'CHANNEL_W'>,
+): RailStation[] {
+  const pts = path.points;
+  if (pts.length < 2 || !(p.RAIL_L > 0) || !(p.RAIL_PITCH > 0)) return [];
+  const at: number[] = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+  const total = at[at.length - 1]!;
+  /** Point and direction at a distance from the start. */
+  const locate = (s: number): { center: Vec2; tangent: Vec2 } => {
+    const clamped = Math.min(Math.max(s, 0), total);
+    let i = 1;
+    while (i < pts.length - 1 && at[i]! < clamped) i++;
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const span = at[i]! - at[i - 1]!;
+    const k = span > 1e-9 ? (clamped - at[i - 1]!) / span : 0;
+    return { center: add(a, scale(sub(b, a), k)), tangent: unit(sub(b, a)) };
+  };
+  const turnBetween = (t1: Vec2, t2: Vec2): number => Math.abs(Math.atan2(t1[0] * t2[1] - t1[1] * t2[0], dot(t1, t2)));
+  const corners: number[] = [];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const turn = turnBetween(unit(sub(pts[i]!, pts[i - 1]!)), unit(sub(pts[i + 1]!, pts[i]!)));
+    if (turn > (RAIL_CORNER_DEG * Math.PI) / 180) corners.push(at[i]!);
+  }
+  /** Radius of the path around s, over a window that a corner does not fit into by chance. */
+  const radiusAt = (s: number): number => {
+    const window = 4;
+    const turn = turnBetween(locate(s - window / 2).tangent, locate(s + window / 2).tangent);
+    return turn > 1e-4 ? window / turn : Infinity;
+  };
+  const endMargin = Math.max(p.WIRE_SLOT_L, wireHoleD(p)) + p.RAIL_L / 2 + 3;
+  // Half a channel away from the vertex: on the inside of a corner the wall is shorter than the path,
+  // and a tooth any closer would wrap around the fold.
+  const cornerMargin = p.RAIL_L / 2 + p.CHANNEL_W / 2;
+  const offCorners = (s: number): boolean => corners.every((c) => Math.abs(s - c) >= cornerMargin - 1e-9);
+  const dense = Math.max(p.RAIL_L + 2, p.RAIL_PITCH / 3);
+  const wanted: number[] = [];
+  let last = -Infinity;
+  for (let s = endMargin; s <= total - endMargin + 1e-9; s += dense) {
+    if (!offCorners(s)) continue;
+    // A tooth at every step on a bend, and on a straight when the last one is a whole pitch behind.
+    if (radiusAt(s) < RAIL_TIGHT_RADIUS || s - last >= p.RAIL_PITCH - 1e-9) {
+      wanted.push(s);
+      last = s;
+    }
+  }
+  for (const c of corners) wanted.push(c - cornerMargin, c + cornerMargin);
+  const placed: number[] = [];
+  for (const s of wanted.filter((x) => x >= endMargin && x <= total - endMargin && offCorners(x)).sort((a, b) => a - b)) {
+    // Two teeth never touch: at least 1 mm of floor between them.
+    if (placed.length === 0 || s - placed[placed.length - 1]! >= p.RAIL_L + 1) placed.push(s);
+  }
+  return placed.map((s) => ({ s, ...locate(s) }));
+}
+
+/**
+ * Plan footprint of the teeth: a band RAIL_T wide that follows the wall the strip stands on (the left
+ * one, from DIN to DOUT) at STRIP_T + RAIL_GAP from it, kept only in a window RAIL_L long at every
+ * station. Following the wall, a tooth on a bend is curved like the strip it holds. Null without a rail.
+ */
+export function railSection(
+  wasm: ManifoldToplevel,
+  path: CenterPath,
+  channel: CrossSection,
+  p: Pick<BendTestParams, 'CHANNEL_W' | 'STRIP_T' | 'RAIL_H' | 'RAIL_T' | 'RAIL_GAP' | 'RAIL_L' | 'RAIL_PITCH' | 'WIRE_SLOT_L' | 'WIRE_HOLE_D'>,
+): { section: CrossSection; teeth: number } | null {
+  if (!(p.RAIL_H > 0) || !(p.RAIL_T > 0)) return null;
+  const stations = railStations(path, p);
+  if (stations.length === 0) return null;
+  const temps: CrossSection[] = [];
+  const tmp = (x: CrossSection): CrossSection => (temps.push(x), x);
+  try {
+    const seat = tmp(channel.offset(-(p.STRIP_T + Math.max(p.RAIL_GAP, 0)), 'Round', 2, ROUND_SEGMENTS));
+    const core = tmp(seat.offset(-p.RAIL_T, 'Round', 2, ROUND_SEGMENTS));
+    const band = tmp(seat.subtract(core));
+    // From the centreline to the left wall: the band on the other side belongs to the skirt.
+    const windows = tmp(
+      new wasm.CrossSection(
+        stations.map((st) => orientedRect(st.center, st.tangent, leftNormal(st.tangent), p.RAIL_L, 0, p.CHANNEL_W / 2)),
+        'NonZero',
+      ),
+    );
+    const section = band.intersect(windows);
+    if (section.isEmpty()) {
+      section.delete();
+      return null;
+    }
+    return { section, teeth: stations.length };
+  } finally {
+    for (const t of temps) t.delete();
+  }
+}
+
 /** Seat of the diffuser: the channel grown by DIFFUSER_LEDGE, cut in the top DIFFUSER_T. Null without a step. */
 function diffuserSeat(channel: CrossSection, p: BendTestParams): CrossSection | null {
   const ledge = Math.max(p.DIFFUSER_LEDGE, 0);
@@ -949,9 +1109,20 @@ function buildPiece(
     const seatCut = seat
       ? [keep(keep(seat.extrude(p.DIFFUSER_T + 1)).translate([0, 0, totalHeight(p) - p.DIFFUSER_T]))]
       : [];
-    const solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
+    const rail = mount === 'wall' ? railSection(wasm, path, channel, p) : null;
+    let solid: Manifold;
+    if (rail) {
+      keep(rail.section);
+      // 0.01 into the floor: one solid with it. The holes are cut after, so a tooth never closes one.
+      const teeth = keep(keep(rail.section.extrude(p.RAIL_H + 0.01)).translate([0, 0, p.FLOOR - 0.01]));
+      const hollow = keep(Manifold.difference([body, pocket, ...seatCut]));
+      const railed = keep(Manifold.union([hollow, teeth]));
+      solid = Manifold.difference([railed, ...holes, ...slots, ...pockets]);
+    } else {
+      solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
+    }
     const diffuser = mount === 'wall' && p.DIFFUSER_T > 0 ? wallDiffuser(wasm, path, channel, seat ?? channel, p) : undefined;
-    return { solid, outline, diffuser };
+    return { solid, outline, diffuser, railTeeth: rail?.teeth ?? 0 };
   } finally {
     for (const t of new Set(temps)) t.delete();
   }
@@ -1010,6 +1181,7 @@ export function resolveBendTestParams(overrides: Partial<BendTestParams> = {}): 
     DIFFUSER_CLEARANCE: DEFAULT_PARAMS.DIFFUSER_CLEARANCE,
     DIFFUSER_LEDGE: WALL_DIFFUSER_LEDGE,
     DIFFUSER_SKIRT_T: WALL_DIFFUSER_SKIRT_T,
+    ...WALL_RAIL,
     EDGE_PROFILE: DEFAULT_PARAMS.EDGE_PROFILE,
     CHAMFER_SIZE: DEFAULT_PARAMS.CHAMFER_SIZE,
     CHAMFER_ANGLE: DEFAULT_PARAMS.CHAMFER_ANGLE,
@@ -1084,6 +1256,7 @@ export async function buildBendTest(options: BendTestOptions): Promise<BendTestR
       pathLength: path.length,
       expectedHoles: expectedHoleCount(path) - (mount === 'wall' && !(wallWireHoleD(base) > 0) ? wireSlots(path).length : 0),
       chamfer,
+      railTeeth: pieces[0]?.railTeeth ?? 0,
     };
   } finally {
     for (const pc of pieces) {

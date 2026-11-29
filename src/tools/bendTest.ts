@@ -8,6 +8,7 @@ import {
   MOUNT_KINDS,
   resolveBendTestParams,
   wallMountChannel,
+  wallRailHeight,
   type BendTestKind,
   type BendTestParams,
   type BendTestResult,
@@ -37,6 +38,11 @@ const PARAM_KEYS = [
   'DIFFUSER_LEDGE',
   'DIFFUSER_CLEARANCE',
   'DIFFUSER_SKIRT_T',
+  'RAIL_H',
+  'RAIL_T',
+  'RAIL_GAP',
+  'RAIL_L',
+  'RAIL_PITCH',
   'CHAMFER_SIZE',
   'CHAMFER_ANGLE',
   'LAYER_STEP',
@@ -80,6 +86,8 @@ mountSelect.addEventListener('change', () => {
       const channel = wallMountChannel(stripW, channelW);
       input('CHANNEL_W').value = String(channel.CHANNEL_W);
       input('CHANNEL_DEPTH').value = String(channel.CHANNEL_DEPTH);
+      // Teeth low enough for this strip: on the 5 mm COB the LEDs start 1.5 mm from the edge.
+      input('RAIL_H').value = String(wallRailHeight(stripW));
     }
   } else if (floorChannel) {
     input('CHANNEL_W').value = floorChannel.CHANNEL_W;
@@ -197,6 +205,8 @@ function readParams(): Partial<BendTestParams> {
       key === 'SLOT_LIP_CHAMFER' ||
       key === 'BANK_TRANSITION_L' ||
       key === 'WIRE_HOLE_D' ||
+      key === 'RAIL_H' ||
+      key === 'RAIL_GAP' ||
       key.startsWith('DIFFUSER_')
         ? 0
         : Number.MIN_VALUE;
@@ -264,6 +274,7 @@ async function generate(): Promise<void> {
         );
       }
       lines.push(...describe(piece.label, result, mesh));
+      if (mount === 'wall') lines.push(result.railTeeth > 0 ? `Binario: ${result.railTeeth} denti` : 'Binario: nessuno (RAIL_H 0)');
       ok &&= result.status === 'NoError' && result.pieces.every((p) => p.genus === result.expectedHoles);
       if (result.status === 'NoError') {
         const widths = result.pieces.map((p) => p.channelW.toFixed(1)).join('-');

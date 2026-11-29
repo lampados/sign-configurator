@@ -13,8 +13,13 @@ import {
   cornerOuterRadius,
   markHoleCenters,
   mountWarnings,
+  railSection,
+  railStations,
   resolveBendTestParams,
   SKIRT_FLOOR_GAP,
+  WALL_RAIL,
+  wallRailHeight,
+  wallWireHoleD,
   wallMountChannel,
   sagitta,
   wireSlots,
@@ -524,6 +529,93 @@ describe('bend test: strip on the wall', () => {
         r.diffuser?.delete();
       }
     }
+  });
+
+  it('rail: teeth on the floor one strip away from the wall, closer on the bends, none on corners or ends', async () => {
+    const wasm = await getManifold();
+    const p = resolveBendTestParams(WALL);
+    expect(p).toMatchObject(WALL_RAIL);
+    for (const kind of KINDS) {
+      const path = bendTestPath(kind, p.HINGE_PITCH);
+      const stations = railStations(path, p);
+      const gaps = stations.slice(1).map((st, i) => st.s - stations[i]!.s);
+      // Two teeth never touch, and no stretch is left longer than a pitch without one.
+      expect(Math.min(...gaps), kind).toBeGreaterThanOrEqual(p.RAIL_L + 1 - 1e-9);
+      expect(Math.max(...gaps), kind).toBeLessThanOrEqual(p.RAIL_PITCH + 1e-9);
+      // Clear of the ends, where the wires go down through the round hole.
+      expect(stations[0]!.s, kind).toBeGreaterThan(wallWireHoleD(p) + p.RAIL_L / 2);
+      expect(path.length - stations[stations.length - 1]!.s, kind).toBeGreaterThan(wallWireHoleD(p) + p.RAIL_L / 2);
+
+      const channel = channelSection(wasm, path, p, 'wall');
+      const rail = railSection(wasm, path, channel, p)!;
+      // Every tooth is inside the channel and leaves the strip its seat against the wall.
+      const seat = channel.offset(-(p.STRIP_T + p.RAIL_GAP - 0.01), 'Round', 2, 96);
+      const outside = rail.section.subtract(seat);
+      expect(outside.area(), kind).toBeLessThan(0.01);
+      expect(rail.teeth, kind).toBe(stations.length);
+      // About RAIL_L × RAIL_T each: on the inside of a bend a little less, on the outside a little more.
+      const each = rail.section.area() / rail.teeth;
+      expect(each, kind).toBeGreaterThan(p.RAIL_L * p.RAIL_T * 0.6);
+      expect(each, kind).toBeLessThan(p.RAIL_L * p.RAIL_T * 1.4);
+      for (const cs of [channel, seat, outside, rail.section]) cs.delete();
+    }
+    // On the S of part A the teeth are closer than on a straight: more than one per pitch of path.
+    const arcs = bendTestPath('arcs', p.HINGE_PITCH);
+    expect(railStations(arcs, p).length).toBeGreaterThan((arcs.length / p.RAIL_PITCH) * 2);
+    // No tooth where the strip is folded.
+    const corners = bendTestPath('corners', p.HINGE_PITCH);
+    let along = 0;
+    const vertices: number[] = [];
+    for (let i = 1; i < corners.points.length - 1; i++) {
+      along += Math.hypot(corners.points[i]![0] - corners.points[i - 1]![0], corners.points[i]![1] - corners.points[i - 1]![1]);
+      vertices.push(along);
+    }
+    for (const st of railStations(corners, p)) {
+      expect(Math.min(...vertices.map((v) => Math.abs(v - st.s)))).toBeGreaterThanOrEqual(p.RAIL_L / 2 + p.CHANNEL_W / 2 - 1e-6);
+    }
+  });
+
+  for (const kind of KINDS) {
+    it(`${kind}: the rail adds its teeth and nothing else: one solid, same holes, same size`, async () => {
+      const railed = await buildBendTest({ kind, mount: 'wall', params: WALL });
+      const plain = await buildBendTest({ kind, mount: 'wall', params: { ...WALL, RAIL_H: 0 } });
+      try {
+        expect(railed.status).toBe('NoError');
+        expect(railed.railTeeth).toBeGreaterThan(8);
+        expect(plain.railTeeth).toBe(0);
+        expect(railed.pieces[0]!.genus).toBe(plain.pieces[0]!.genus);
+        expect(railed.manifold.decompose()).toHaveLength(1);
+        expect(railed.bounds.max).toEqual(plain.bounds.max);
+        expect(railed.bounds.min).toEqual(plain.bounds.min);
+        const added = railed.manifold.volume() - plain.manifold.volume();
+        const tooth = WALL_RAIL.RAIL_L * WALL_RAIL.RAIL_T * WALL_RAIL.RAIL_H;
+        expect(added).toBeGreaterThan(railed.railTeeth * tooth * 0.6);
+        expect(added).toBeLessThan(railed.railTeeth * tooth * 1.4);
+        // The diffuser is the same: the skirt goes down along the other wall.
+        expect(railed.diffuser!.volume()).toBeCloseTo(plain.diffuser!.volume(), 6);
+      } finally {
+        for (const r of [railed, plain]) {
+          r.diffuser?.delete();
+          r.manifold.delete();
+        }
+      }
+    });
+  }
+
+  it('rail: a channel with no room left, teeth over the LEDs or too thin are reported; the floor mount has none', async () => {
+    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL })).toEqual([]);
+    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, CHANNEL_W: 5 }).join(' ')).toMatch(/cannot be pressed in/);
+    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, RAIL_H: 6 }).join(' ')).toMatch(/cover the LEDs/);
+    expect(mountWarnings('wall', { ...WALL, ...WALL_RAIL, RAIL_T: 0.5 }).join(' ')).toMatch(/snap/);
+    // The height proposed for a strip never earns the warning: 5 mm COB, 10 and 12 mm strips.
+    expect([5, 10, 12].map(wallRailHeight)).toEqual([1.3, 2.5, 2.5]);
+    for (const w of [5, 8, 10, 12]) {
+      const fit = { STRIP_W: w, STRIP_T: 2, ...wallMountChannel(w, 5.4), ...WALL_RAIL, RAIL_H: wallRailHeight(w) };
+      expect(mountWarnings('wall', fit), `strip ${w}`).toEqual([]);
+    }
+    const floor = await buildBendTest({ kind: 'arcs', params: COB });
+    expect(floor.railTeeth).toBe(0);
+    floor.manifold.delete();
   });
 
   it('parts D and E do not exist on the wall', async () => {
