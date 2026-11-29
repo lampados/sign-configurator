@@ -317,6 +317,13 @@ export interface BendTestOptions {
   params?: Partial<BendTestParams>;
   /** true: one part for every width of `variantWidths(CHANNEL_W)`, marked with 1/2 notches. */
   variants?: boolean;
+  /** Part A only: its own radii instead of BEND_RADII, for a shorter print. */
+  radii?: readonly number[];
+  /**
+   * Wall mount only: the channel is open at both ends, cut square at the first and last point of the
+   * path, so the strip slides in from the side. No wire holes then.
+   */
+  openEnds?: boolean;
 }
 
 export interface BendTestPiece {
@@ -1271,6 +1278,7 @@ function buildPiece(
   notches: number,
   chamfer: ChamferPlan,
   mount: StripMount,
+  openEnds = false,
 ): Piece {
   const { CrossSection, Manifold } = wasm;
   const temps: { delete(): void }[] = [];
@@ -1324,6 +1332,31 @@ function buildPiece(
       solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
     }
     const diffuser = mount === 'wall' && p.DIFFUSER_T > 0 ? wallDiffuser(wasm, path, channel, seat ?? channel, p) : undefined;
+    if (openEnds) {
+      // Everything past the first and the last point of the path goes: end wall, round end of the channel.
+      const pts = path.points;
+      const lateral = p.CHANNEL_W / 2 + p.WALL + 0.5;
+      const reach = lateral + 1;
+      const ends: [Vec2, Vec2][] = [
+        [pts[0]!, unit(sub(pts[0]!, pts[1]!))],
+        [pts[pts.length - 1]!, unit(sub(pts[pts.length - 1]!, pts[pts.length - 2]!))],
+      ];
+      const boxes = keep(
+        new CrossSection(
+          ends.map(([c, out]) => orientedRect(add(c, scale(out, reach / 2)), out, leftNormal(out), reach, -lateral, lateral)),
+          'NonZero',
+        ),
+      );
+      const cut = keep(keep(boxes.extrude(totalHeight(p) + 2)).translate([0, 0, -1]));
+      const trimmed = solid.subtract(cut);
+      solid.delete();
+      solid = trimmed;
+      if (diffuser) {
+        const plate = diffuser.solid.subtract(cut);
+        diffuser.solid.delete();
+        diffuser.solid = plate;
+      }
+    }
     return { solid, outline, diffuser: diffuser?.solid, railTeeth: rail?.teeth ?? 0, diffuserTeeth: diffuser?.teeth ?? 0, catches: catches?.count ?? 0 };
   } finally {
     for (const t of new Set(temps)) t.delete();
@@ -1420,19 +1453,20 @@ function printReadyDiffusers(
 
 export async function buildBendTest(options: BendTestOptions): Promise<BendTestResult> {
   const wasm = await getManifold();
-  const base = resolveBendTestParams(options.params);
   const mount = options.mount ?? 'floor';
+  const openEnds = mount === 'wall' && options.openEnds === true;
+  const base = resolveBendTestParams(openEnds ? { ...options.params, WIRE_HOLE_D: 0 } : options.params);
   if (!MOUNT_KINDS[mount].includes(options.kind)) {
     throw new Error(`Part "${options.kind}" exists only with the strip on the floor.`);
   }
-  const path = bendTestPath(options.kind, base.HINGE_PITCH);
+  const path = options.kind === 'arcs' && options.radii ? arcsPath(options.radii) : bendTestPath(options.kind, base.HINGE_PITCH);
   const specs = options.variants
     ? variantWidths(base.CHANNEL_W).map((w, i) => ({ channelW: w, notches: i + 1 }))
     : [{ channelW: base.CHANNEL_W, notches: 0 }];
 
   // The chamfer depends on WALL and CHANNEL_DEPTH, the same for all the variants.
   const chamfer = planChamfer(base);
-  const pieces = specs.map((s) => buildPiece(wasm, path, channelParams(base, s.channelW), s.notches, chamfer, mount));
+  const pieces = specs.map((s) => buildPiece(wasm, path, channelParams(base, s.channelW), s.notches, chamfer, mount, openEnds));
   try {
     const offsets = packOffsets(pieces.map((pc) => pc.outline));
     const placed = pieces.map((pc, i) => pc.solid.translate([0, offsets[i]!, 0]));

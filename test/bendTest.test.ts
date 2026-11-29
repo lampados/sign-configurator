@@ -766,6 +766,42 @@ describe('bend test: strip on the wall', () => {
     }, 60_000);
   }
 
+  it('quick print: two radii of its own and a channel open at both ends, housing and diffuser cut square', async () => {
+    const p = resolveBendTestParams(LEANING);
+    const open = await buildBendTest({ kind: 'arcs', mount: 'wall', params: LEANING, radii: [25, 10], openEnds: true });
+    const closed = await buildBendTest({ kind: 'arcs', mount: 'wall', params: LEANING, radii: [25, 10] });
+    try {
+      expect(open.status).toBe('NoError');
+      expect(open.manifold.decompose()).toHaveLength(1);
+      expect(open.diffuser!.decompose()).toHaveLength(1);
+      // Three 30 mm straights and two half turns; markers 1 + 2, no wire holes when the ends are open.
+      expect(open.pathLength).toBeCloseTo(90 + Math.PI * 35, 6);
+      expect(open.expectedHoles).toBe(3);
+      expect(open.pieces[0]!.genus).toBe(3);
+      expect(closed.expectedHoles).toBe(5);
+      expect(open.warnings).toEqual([]);
+      // The round end and its wall are gone at both ends.
+      expect(open.manifold.volume()).toBeLessThan(closed.manifold.volume());
+      // At the cut the channel is open: just past the first point the slice has two walls and no end wall.
+      const across = open.manifold.slice(p.FLOOR + p.CHANNEL_DEPTH - p.DIFFUSER_T - 0.2);
+      const start = bendTestPath('arcs').points[0]!;
+      const probe = across.intersect(
+        new (await getManifold()).CrossSection([[
+          [start[0] - 0.5, start[1] + 0.1], [start[0] + 0.5, start[1] + 0.1], [start[0] + 0.5, start[1] + 0.6], [start[0] - 0.5, start[1] + 0.6],
+        ]], 'NonZero'),
+      );
+      expect(probe.area()).toBeLessThan(1e-6);
+      probe.delete();
+      across.delete();
+      expect(open.diffuser!.volume()).toBeLessThan(closed.diffuser!.volume());
+    } finally {
+      for (const r of [open, closed]) {
+        r.manifold.delete();
+        r.diffuser?.delete();
+      }
+    }
+  }, 60_000);
+
   it('parts D and E do not exist on the wall', async () => {
     await expect(buildBendTest({ kind: 'bank', mount: 'wall' })).rejects.toThrow(/floor/);
     await expect(buildBendTest({ kind: 'joints', mount: 'wall' })).rejects.toThrow(/floor/);
