@@ -16,6 +16,7 @@ import {
   mountWarnings,
   railSection,
   railStations,
+  tieStations,
   resolveBendTestParams,
   SKIRT_FLOOR_GAP,
   WALL_DIFFUSER_SKIRT_T,
@@ -401,9 +402,11 @@ describe('bend test: solids', () => {
 
 describe('bend test: strip on the wall', () => {
   /** 12 mm strip standing on the wall of a 10 mm channel: 12 + 2 of air + the 1.2 mm diffuser. */
-  const WALL = { STRIP_W: 12, STRIP_T: 2, ...wallMountChannel(12, 5.4), WIRE_HOLE_D: 8, STRIP_LEAN: 0, CATCH_OUT: 0 };
+  const WALL = { STRIP_W: 12, STRIP_T: 2, ...wallMountChannel(12, 5.4), WIRE_HOLE_D: 8, RAIL_H: 2.5, STRIP_LEAN: 0, CATCH_OUT: 0, TIE_HOLE_D: 0 };
   /** The same with the strip leaning on its wedge under the catches, as the kit proposes. */
-  const LEANING = { STRIP_W: 10, STRIP_T: 1, ...wallMountChannel(10, 5.4), WIRE_HOLE_D: 8 };
+  const LEANING = { STRIP_W: 10, STRIP_T: 1, ...wallMountChannel(10, 5.4), WIRE_HOLE_D: 8, RAIL_H: 2.5, STRIP_LEAN: 12, CATCH_OUT: 0.8, TIE_HOLE_D: 0 };
+  /** The sign as it is printed today: 12 × 1 mm strip, 15 mm channel, 3 mm walls, nothing but ties. */
+  const TIED = { STRIP_W: 12, STRIP_T: 1, ...wallMountChannel(12, 15), WALL: 3 };
 
   it('the proposed channel is deeper than the strip is wide, and wide enough for a finger', () => {
     expect(WALL.CHANNEL_DEPTH).toBe(15.2);
@@ -581,8 +584,8 @@ describe('bend test: strip on the wall', () => {
   it('rail: teeth on the floor one strip away from the wall, closer on the bends, none on corners or ends', async () => {
     const wasm = await getManifold();
     const p = resolveBendTestParams(WALL);
-    expect(p).toMatchObject({ ...WALL_RAIL, STRIP_LEAN: 0, CATCH_OUT: 0 });
-    expect(resolveBendTestParams()).toMatchObject(WALL_RAIL);
+    // Rail, wedge and catches did not work in print: off unless asked for.
+    expect(resolveBendTestParams()).toMatchObject({ ...WALL_RAIL, RAIL_H: 0, STRIP_LEAN: 0, CATCH_OUT: 0, TIE_HOLE_D: 1.2 });
     for (const kind of KINDS) {
       const path = bendTestPath(kind, p.HINGE_PITCH);
       const stations = railStations(path, p);
@@ -655,7 +658,7 @@ describe('bend test: strip on the wall', () => {
         expect(railed.bounds.max).toEqual(plain.bounds.max);
         expect(railed.bounds.min).toEqual(plain.bounds.min);
         const added = railed.manifold.volume() - plain.manifold.volume();
-        const tooth = WALL_RAIL.RAIL_L * WALL_RAIL.RAIL_T * WALL_RAIL.RAIL_H;
+        const tooth = WALL_RAIL.RAIL_L * WALL_RAIL.RAIL_T * WALL.RAIL_H;
         expect(added).toBeGreaterThan(railed.railTeeth * tooth * 0.6);
         expect(added).toBeLessThan(railed.railTeeth * tooth * 1.4);
         // The diffuser is the same: the skirt goes down along the other wall.
@@ -765,6 +768,59 @@ describe('bend test: strip on the wall', () => {
       }
     }, 60_000);
   }
+
+  it('ties: where the strip leaves a bend, two through holes each, a notch over the strip and a recess under the floor', async () => {
+    const p = resolveBendTestParams(TIED);
+    // Part A: before and after each of the five half turns. Part B: on both sides of each corner.
+    const arcs = bendTestPath('arcs');
+    expect(tieStations(arcs)).toHaveLength(10);
+    expect(tieStations(bendTestPath('corners'))).toHaveLength(10);
+    for (const st of tieStations(arcs)) {
+      // On a straight: the path does not turn within 1 mm of a tie.
+      const near = arcs.bends.filter((b) => b.arc).map((b) => Math.abs(Math.hypot(st.center[0] - b.arc!.center[0], st.center[1] - b.arc!.center[1]) - b.arc!.radius));
+      expect(st.s).toBeGreaterThanOrEqual(4);
+      expect(Math.min(...near)).toBeLessThan(6);
+    }
+    const tied = await buildBendTest({ kind: 'arcs', mount: 'wall', params: TIED, radii: [25, 12], openEnds: true });
+    const bare = await buildBendTest({ kind: 'arcs', mount: 'wall', params: { ...TIED, TIE_HOLE_D: 0 }, radii: [25, 12], openEnds: true });
+    const oneSide = await buildBendTest({ kind: 'arcs', mount: 'wall', params: { ...TIED, RAIL_SIDES: 'left' }, radii: [25, 12], openEnds: true });
+    try {
+      expect(tied.status).toBe('NoError');
+      expect(tied.manifold.decompose()).toHaveLength(1);
+      expect(tied.warnings).toEqual([]);
+      // Four stations, both walls. Each tie is two through holes.
+      expect(tied.ties).toBe(8);
+      expect(oneSide.ties).toBe(4);
+      expect(bare.ties).toBe(0);
+      expect(tied.expectedHoles).toBe(bare.expectedHoles + 16);
+      expect(tied.pieces[0]!.genus).toBe(tied.expectedHoles);
+      expect(oneSide.pieces[0]!.genus).toBe(bare.expectedHoles + 8);
+      expect(tied.railTeeth + tied.catches).toBe(0);
+      // Small: a few cubic millimetres each, and the outside of the housing is untouched.
+      const lost = (bare.manifold.volume() - tied.manifold.volume()) / tied.ties;
+      expect(lost).toBeGreaterThan(20);
+      expect(lost).toBeLessThan(80);
+      expect(tied.bounds.max).toEqual(bare.bounds.max);
+      expect(tied.bounds.min).toEqual(bare.bounds.min);
+      const mid = p.FLOOR + p.STRIP_W / 2;
+      const [a, b] = [tied.manifold.slice(mid), bare.manifold.slice(mid)];
+      // Half way up only the holes inside the walls: 8 circles, nothing opens on the channel or outside.
+      expect((b.area() - a.area()) / (8 * Math.PI * 0.6 ** 2)).toBeGreaterThan(0.95);
+      expect((b.area() - a.area()) / (8 * Math.PI * 0.6 ** 2)).toBeLessThan(1.02);
+      expect(a.numContour()).toBe(b.numContour() + 8);
+      a.delete();
+      b.delete();
+      // The diffuser is the same plate.
+      expect(tied.diffuser!.volume()).toBeCloseTo(bare.diffuser!.volume(), 6);
+    } finally {
+      for (const r of [tied, bare, oneSide]) {
+        r.manifold.delete();
+        r.diffuser?.delete();
+      }
+    }
+    expect(mountWarnings('wall', { ...p, WALL: 2 }).join(' ')).toMatch(/TIE_HOLE_D 1\.2 mm in a 2 mm wall/);
+    expect(mountWarnings('wall', { ...p, WALL: 2.2 })).toEqual([]);
+  }, 60_000);
 
   it('quick print: two radii of its own and a channel open at both ends, housing and diffuser cut square', async () => {
     const p = resolveBendTestParams(LEANING);

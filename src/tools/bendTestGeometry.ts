@@ -19,6 +19,11 @@
 // from the wall behind the teeth and its top rests on the wall under a small catch. To come off, the
 // top would first have to rise. The LEDs look a little up, towards the diffuser.
 // The diffuser is a plain plate: no skirt, and its teeth (DIFFUSER_TEETH_H) are off, they cast shadows.
+// Printed and tried on 29 November 2026, rail, wedge and catches did not work: they are off by default
+// (RAIL_H, STRIP_LEAN, CATCH_OUT 0). What holds the strip where it leaves a bend is a tie: a wire, or
+// a nylon thread, that comes up through the floor in front of the strip, crosses it between two LEDs,
+// goes over its top through a notch in the wall and back down through a hole inside the wall. Both
+// ends are twisted in a recess under the floor: nothing shows from the front or the sides.
 // Markers without text: through holes in the floor before every bend, notches on the outer edge.
 // As in the sign: DIN/DOUT wire slots over the whole end of the channel (holes.ts).
 import type { Box, CrossSection, ErrorStatus, Manifold, ManifoldToplevel, Vec2, Vec3 } from 'manifold-3d';
@@ -89,7 +94,7 @@ export function wallMountChannel(stripW: number, channelW: number): { CHANNEL_W:
  * under the LEDs of a 10 mm strip, and thick enough to print as three perimeters.
  */
 export const WALL_RAIL = {
-  RAIL_H: 2.5,
+  RAIL_H: 0,
   RAIL_T: 1.0,
   RAIL_GAP: 0.3,
   RAIL_L: 6,
@@ -97,11 +102,16 @@ export const WALL_RAIL = {
   RAIL_STRAIGHT_PITCH: 0,
   RAIL_SIDES: 'both',
   DIFFUSER_TEETH_H: 0,
-  STRIP_LEAN: 12,
-  CATCH_OUT: 0.8,
+  STRIP_LEAN: 0,
+  CATCH_OUT: 0,
   CATCH_H: 0.8,
   CATCH_GAP: 0,
+  TIE_HOLE_D: 1.2,
 } as const satisfies RailParams;
+/** A tie: how far from the bend along the straight, the air between strip and wire, the recess for the knot. */
+const TIE_OFF_BEND = 5;
+const TIE_GAP = 0.4;
+const TIE_RECESS = { depth: 1.5, along: 3 } as const;
 /** The strip never leans more than this, degrees: beyond it does not follow a bend. */
 export const STRIP_LEAN_MAX = 30;
 /** Height of a slice of the wedge, mm: two 0.2 mm layers. */
@@ -126,7 +136,7 @@ export function leanGeometry(
 export const RAIL_MAX_SHARE = 0.3;
 /** Height of the teeth that suits a strip `stripW` wide: a quarter of it, RAIL_H at most. */
 export function wallRailHeight(stripW: number): number {
-  return Math.min(WALL_RAIL.RAIL_H, Math.round(stripW * 2.5) / 10);
+  return Math.min(2.5, Math.round(stripW * 2.5) / 10);
 }
 /** How far the teeth of the diffuser go down over a strip `stripW` wide: a quarter of it, 1.5 mm at most. */
 export function wallDiffuserTeethHeight(stripW: number): number {
@@ -186,6 +196,10 @@ export function mountWarnings(
       out.push(`RAIL_H ${railH} mm: the teeth cover the LEDs of a strip ${p.STRIP_W} mm wide.`);
     }
     if (railT < 0.8) out.push(`RAIL_T ${railT} mm: thinner than two perimeters, the teeth snap.`);
+  }
+  const tieD = Math.max(p.TIE_HOLE_D ?? 0, 0);
+  if (tieD > 0 && p.WALL !== undefined && p.WALL - tieD < 0.9) {
+    out.push(`TIE_HOLE_D ${tieD} mm in a ${p.WALL} mm wall leaves ${((p.WALL - tieD) / 2).toFixed(1)} mm on each side of the hole.`);
   }
   const leanDeg = Math.max(p.STRIP_LEAN ?? 0, 0);
   if (leanDeg > 20) out.push(`STRIP_LEAN ${leanDeg}°: a strip leaning this much rides up or down on a bend.`);
@@ -270,6 +284,7 @@ export interface DiffuserSkirtParams {
  * STRIP_LEAN: how much the strip leans back against the wall, degrees (0 = upright, no wedge).
  * CATCH_OUT: how far the catches over the top of the strip stick out of the wall (0 = none), CATCH_H
  * tall, CATCH_GAP above the top edge of the strip (negative: the strip is pressed under them).
+ * TIE_HOLE_D: diameter of the holes of the ties (0 = none), on the walls of RAIL_SIDES.
  */
 export type RailSides = 'both' | 'left' | 'right';
 export interface RailParams {
@@ -285,6 +300,7 @@ export interface RailParams {
   CATCH_OUT: number;
   CATCH_H: number;
   CATCH_GAP: number;
+  TIE_HOLE_D: number;
 }
 
 export type BendTestParams = DiffuserSkirtParams & RailParams & Pick<
@@ -360,6 +376,8 @@ export interface BendTestResult {
   diffuserTeeth: number;
   /** Wall mount with CATCH_OUT > 0: catches over the top of the strip on each piece. */
   catches: number;
+  /** Wall mount with TIE_HOLE_D > 0: ties on each piece, two through holes each. */
+  ties: number;
 }
 
 export interface Bend {
@@ -737,6 +755,9 @@ interface Piece {
   diffuserTeeth: number;
   /** Catches over the top of the strip (wall mount). */
   catches: number;
+  /** Ties (wall mount), and the through holes they add. */
+  ties: number;
+  tieHoles: number;
   /** Wall mount: diffuser in its place on the housing. */
   diffuser: Manifold | undefined;
 }
@@ -1003,6 +1024,90 @@ export interface RailStation {
   s: number;
   center: Vec2;
   tangent: Vec2;
+}
+
+/**
+ * Where the ties go: on the straight, TIE_OFF_BEND before every bend under RAIL_TIGHT_RADIUS begins and
+ * after it ends, and the same on both sides of a corner. That is where the strip springs off the wall.
+ * Never closer than 4 mm to an end of the path, never two closer than 6 mm.
+ */
+export function tieStations(path: CenterPath): RailStation[] {
+  const pts = path.points;
+  if (pts.length < 2) return [];
+  const at: number[] = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+  const total = at[at.length - 1]!;
+  const locate = (s: number): { center: Vec2; tangent: Vec2 } => {
+    const clamped = Math.min(Math.max(s, 0), total);
+    let i = 1;
+    while (i < pts.length - 1 && at[i]! < clamped) i++;
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const span = at[i]! - at[i - 1]!;
+    return { center: add(a, scale(sub(b, a), span > 1e-9 ? (clamped - at[i - 1]!) / span : 0)), tangent: unit(sub(b, a)) };
+  };
+  const turnBetween = (t1: Vec2, t2: Vec2): number => Math.abs(Math.atan2(t1[0] * t2[1] - t1[1] * t2[0], dot(t1, t2)));
+  const bent = (s: number): boolean => {
+    const turn = turnBetween(locate(s - 2).tangent, locate(s + 2).tangent);
+    return turn > 1e-4 && 4 / turn < RAIL_TIGHT_RADIUS;
+  };
+  const wanted: number[] = [];
+  let inBend = false;
+  let from = 0;
+  const step = 0.5;
+  for (let s = 0; s <= total + 1e-9; s += step) {
+    const now = bent(s);
+    if (now && !inBend) from = s;
+    // The window of `bent` is 4 mm wide: the bend itself begins and ends 2 mm inside what it sees.
+    if (!now && inBend) wanted.push(from + 2 - TIE_OFF_BEND, s - 2 + TIE_OFF_BEND);
+    inBend = now;
+  }
+  const placed: number[] = [];
+  for (const s of wanted.filter((x) => x >= 4 && x <= total - 4).sort((a, b) => a - b)) {
+    if (placed.length === 0 || s - placed[placed.length - 1]! >= 6) placed.push(s);
+  }
+  return placed.map((s) => ({ s, ...locate(s) }));
+}
+
+/**
+ * What a tie takes out of the housing, on each wall of RAIL_SIDES: a hole through the floor in front
+ * of the strip, a hole down the middle of the wall, a notch over the top of the strip that joins the
+ * channel to the hole in the wall, and under the floor a recess from one hole to the other for the knot.
+ */
+function tieCuts(wasm: ManifoldToplevel, path: CenterPath, p: BendTestParams): { cuts: Manifold[]; count: number } {
+  const d = p.TIE_HOLE_D;
+  if (!(d > 0)) return { cuts: [], count: 0 };
+  const stations = tieStations(path);
+  const sides = p.RAIL_SIDES === 'both' ? [1, -1] : p.RAIL_SIDES === 'left' ? [1] : [-1];
+  const half = p.CHANNEL_W / 2;
+  const top = totalHeight(p);
+  const inFloor = half - (leanGeometry(p).foot + leanGeometry(p).thick + TIE_GAP + d / 2);
+  const inWall = half + p.WALL / 2;
+  const recess = Math.min(TIE_RECESS.depth, Math.max(p.FLOOR - 1.5, 0));
+  const cuts: Manifold[] = [];
+  const temps: { delete(): void }[] = [];
+  const keep = <T extends { delete(): void }>(x: T): T => (temps.push(x), x);
+  try {
+    for (const st of stations) {
+      for (const side of sides) {
+        const n = scale(leftNormal(st.tangent), side);
+        const hole = (dist: number): Manifold => {
+          const c = add(st.center, scale(n, dist));
+          return keep(wasm.Manifold.cylinder(top + 2, d / 2, d / 2, MARK_HOLE_SEGMENTS)).translate([c[0], c[1], -1]);
+        };
+        const slot = (along: number, n0: number, n1: number, z0: number, z1: number): Manifold =>
+          keep(keep(new wasm.CrossSection([orientedRect(st.center, st.tangent, n, along, n0, n1)], 'NonZero')).extrude(z1 - z0)).translate([0, 0, z0]);
+        // The hole in the floor stops under the channel: it is the wall one that goes all the way up.
+        const floorHole = keep(hole(inFloor)).intersect(keep(slot(d + 1, inFloor - d, inFloor + d, -1, p.FLOOR + 1)));
+        cuts.push(floorHole, hole(inWall));
+        cuts.push(slot(d, half - 0.5, inWall, p.FLOOR + p.STRIP_W + 0.3, top + 1));
+        if (recess > 0) cuts.push(slot(TIE_RECESS.along, inFloor - d / 2, inWall + d / 2, -1, recess));
+      }
+    }
+    return { cuts, count: stations.length * sides.length };
+  } finally {
+    for (const t of new Set(temps)) t.delete();
+  }
 }
 
 /**
@@ -1331,6 +1436,17 @@ function buildPiece(
     } else {
       solid = Manifold.difference([body, pocket, ...holes, ...slots, ...pockets, ...seatCut]);
     }
+    const ties = mount === 'wall' ? tieCuts(wasm, path, p) : { cuts: [], count: 0 };
+    let tieHoles = 0;
+    if (ties.cuts.length > 0) {
+      for (const c of ties.cuts) keep(c);
+      const before = solid.genus();
+      const tied = Manifold.difference([solid, ...ties.cuts]);
+      solid.delete();
+      solid = tied;
+      // Two through holes each, as a rule; where two ties meet inside a corner their holes can join.
+      tieHoles = tied.genus() - before;
+    }
     const diffuser = mount === 'wall' && p.DIFFUSER_T > 0 ? wallDiffuser(wasm, path, channel, seat ?? channel, p) : undefined;
     if (openEnds) {
       // Everything past the first and the last point of the path goes: end wall, round end of the channel.
@@ -1357,7 +1473,7 @@ function buildPiece(
         diffuser.solid = plate;
       }
     }
-    return { solid, outline, diffuser: diffuser?.solid, railTeeth: rail?.teeth ?? 0, diffuserTeeth: diffuser?.teeth ?? 0, catches: catches?.count ?? 0 };
+    return { solid, outline, diffuser: diffuser?.solid, railTeeth: rail?.teeth ?? 0, diffuserTeeth: diffuser?.teeth ?? 0, catches: catches?.count ?? 0, ties: ties.count, tieHoles };
   } finally {
     for (const t of new Set(temps)) t.delete();
   }
@@ -1491,11 +1607,16 @@ export async function buildBendTest(options: BendTestOptions): Promise<BendTestR
       bounds: manifold.boundingBox(),
       pieces: info,
       pathLength: path.length,
-      expectedHoles: expectedHoleCount(path) - (mount === 'wall' && !(wallWireHoleD(base) > 0) ? wireSlots(path).length : 0),
+      // A tie is two through holes (the notch and the recess are grooves, they add none), counted on the part.
+      expectedHoles:
+        expectedHoleCount(path) -
+        (mount === 'wall' && !(wallWireHoleD(base) > 0) ? wireSlots(path).length : 0) +
+        (pieces[0]?.tieHoles ?? 0),
       chamfer,
       railTeeth: pieces[0]?.railTeeth ?? 0,
       diffuserTeeth: pieces[0]?.diffuserTeeth ?? 0,
       catches: pieces[0]?.catches ?? 0,
+      ties: pieces[0]?.ties ?? 0,
     };
   } finally {
     for (const pc of pieces) {

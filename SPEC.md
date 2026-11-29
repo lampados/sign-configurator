@@ -1546,6 +1546,19 @@ describes the generator before this date.
   find how much lean the strip takes on a bend (a leaning strip is a cone there, and rides up or down).
   The LEDs look a little up, towards the diffuser. The wedges and teeth of both walls take 8.8 of the
   10 mm of the channel with a 10 × 1 mm strip.
+- **Ties, in the bend test only** (29 November 2026). Printed and tried, rail, wedge and catches **did
+  not work**: they stay in the kit, off (`RAIL_H`, `STRIP_LEAN`, `CATCH_OUT` 0). The strip is held where
+  it leaves a bend by a **tie**: a wire or a nylon thread closed from the back. For each tie
+  (`tieCuts`): a hole `TIE_HOLE_D` (1.2 mm; 0 = none) through the floor just in front of the strip, the
+  same hole down the middle of the wall from top to bottom, a notch in the top of the wall over the
+  strip, under the diffuser, and a recess 1.5 mm deep under the floor from one hole to the other for
+  the knot. All holes are vertical, so they print clean, and nothing shows from the front or the sides.
+  Ties are on the straight, a few millimetres before and after every bend under R60 and on both sides
+  of a corner (`tieStations`), on the walls of `RAIL_SIDES`. The wall must be at least `TIE_HOLE_D` + 0.9 mm.
+- **The kit at the size of the sign.** The sign printed on 29 November has a 15 mm channel, 3 mm walls
+  and a strip 12 × 1 mm (144 LED/m): the kit's own 10 mm channel told nothing about it. `buildBendTest`
+  takes `radii` and `openEnds` for a short S (R25 and R12) with the channel open at both ends, so the
+  strip slides in from the side. The page does not offer it yet.
 - **Diffuser of the kit: a plain plate.** No skirt by default (`DIFFUSER_SKIRT_T` 0 there): it is the
   same whichever wall the strip is on, and the catches stay under it. Without the white skirt the black
   wall facing the LEDs absorbs light: a strip with a white PCB, or a coat of white paint in the channel

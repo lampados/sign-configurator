@@ -51,19 +51,16 @@ test('bend-test: with the strip on the wall only parts A and B are generated', a
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#download-arcs').click()]);
   expect(download.suggestedFilename()).toContain('_wall_');
 
-  // The rail that holds the foot of the strip is on, and can be switched off.
-  await expect(page.locator('#report')).toContainText(/Binario: \d+ denti/);
-  // The strip leans on its wedge, under the catches.
-  await expect(page.locator('#report')).toContainText(/Striscia inclinata di 12°.* ganci, tenuta 0[.,]\d+ mm/);
-  // Proposed low enough for the strip of the page: no warning about covered LEDs.
-  await expect(page.locator('#report')).not.toContainText('cover the LEDs');
-  const withRail = readFileSync((await download.path())!).readUInt32LE(80);
-  await page.locator('input[name="RAIL_H"]').fill('0');
+  // The strip is held by ties, and they can be switched off.
+  await expect(page.locator('#report')).toContainText(/Legature: \d+, fori Ø1[.,]2/);
+  await expect(page.locator('#report')).not.toContainText('Binario');
+  const withTies = readFileSync((await download.path())!).readUInt32LE(80);
+  await page.locator('input[name="TIE_HOLE_D"]').fill('0');
   await page.locator('#controls button[type="submit"]').click();
-  await expect(page.locator('#report')).toContainText('Binario: nessuno');
+  await expect(page.locator('#report')).toContainText('Legature: nessuna');
   await expect(page.locator('#report')).not.toHaveClass(/error/);
   const [plain] = await Promise.all([page.waitForEvent('download'), page.locator('#download-arcs').click()]);
-  expect(readFileSync((await plain.path())!).readUInt32LE(80)).toBeLessThan(withRail);
+  expect(readFileSync((await plain.path())!).readUInt32LE(80)).toBeLessThan(withTies);
 
   // The wall mount comes with its diffuser, a second STL: a plain plate.
   await expect(page.locator('#report')).toContainText(/Diffusore A \(archi\): NoError · \d+ triangoli\n/);
