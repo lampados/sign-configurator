@@ -26,6 +26,7 @@ const BENDABLE = resolveParams({
   CONNECTOR_W: 0,
   WIRE_HOLE_D: 8,
   PATH_HOLE_D: 4,
+  TIE_HOLE_D: 0,
   DIFFUSER_LEDGE: 0,
   DIFFUSER_SKIRT_T: 0,
   ANCHOR_GRID: 0,

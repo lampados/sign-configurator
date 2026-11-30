@@ -29,6 +29,7 @@ function twoBlocks(): Pick<HousingModel, 'outline' | 'holes'> {
       cornerPockets: [],
       dotWires: [],
     pathHoles: [],
+    ties: [],
     },
   };
 }

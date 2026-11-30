@@ -25,7 +25,7 @@ describe('technical parameters of the customer page', () => {
     for (const gone of ['HINGE_PITCH', 'HINGE_MAX_DEG', 'WIRE_HOLE_D', 'PATH_HOLE_D', 'PATH_HOLE_PITCH', 'WIRE_SLOT_W', 'SLOT_LIP_CHAMFER']) {
       expect(keys, gone).not.toContain(gone);
     }
-    for (const added of ['CONNECTOR_L', 'CONNECTOR_W', 'DIFFUSER_SKIRT_T']) expect(keys, added).toContain(added);
+    for (const added of ['CONNECTOR_L', 'CONNECTOR_W', 'DIFFUSER_SKIRT_T', 'TIE_HOLE_D', 'TIE_PITCH']) expect(keys, added).toContain(added);
   });
 
   it('writes only changed and valid values', () => {

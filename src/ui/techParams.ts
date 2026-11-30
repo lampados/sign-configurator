@@ -15,6 +15,8 @@ export type TechNumericKey =
   | 'FLOOR'
   | 'DIFFUSER_LEDGE'
   | 'DIFFUSER_SKIRT_T'
+  | 'TIE_HOLE_D'
+  | 'TIE_PITCH'
   | 'CONNECTOR_L'
   | 'CONNECTOR_W'
   | 'WIRE_SLOT_L'
@@ -63,6 +65,8 @@ export const TECH_GROUPS: readonly TechGroup[] = [
       { key: 'FLOOR', label: 'Floor thickness', unit: 'mm', min: 1, max: 20, step: 0.1 },
       { key: 'DIFFUSER_LEDGE', label: 'Diffuser ledge', unit: 'mm', min: 0, max: 2, step: 0.1 },
       { key: 'DIFFUSER_SKIRT_T', label: 'Diffuser skirt', unit: 'mm', min: 0, max: 3, step: 0.1 },
+      { key: 'TIE_HOLE_D', label: 'Tie holes', unit: 'mm', min: 0, max: 3, step: 0.1 },
+      { key: 'TIE_PITCH', label: 'Tie spacing', unit: 'mm', min: 10, max: 300, step: 5 },
     ],
   },
   {

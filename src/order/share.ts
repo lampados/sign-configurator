@@ -112,6 +112,8 @@ const NUMERIC_PARAMS = [
   'COVERAGE_MIN',
   'BED_W',
   'BED_H',
+  'TIE_HOLE_D',
+  'TIE_PITCH',
 ] as const satisfies readonly (keyof Params)[];
 
 const KNOWN_ROOT = new Set([

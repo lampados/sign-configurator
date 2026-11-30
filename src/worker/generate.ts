@@ -6,6 +6,7 @@ import type { Bom } from '../export/bom';
 import type { FontBytesReader } from '../fonts/loadFont';
 import { buildGraph, type SkeletonGraph } from '../geometry/graph';
 import { buildHousing, type HousingHole, type HousingPocket, type HousingSlot } from '../geometry/housing';
+import type { Tie } from '../geometry/ties';
 import { getManifold } from '../geometry/manifold';
 import { planSplit, SPLIT_CLEARANCE, type SplitPiece } from '../geometry/split';
 import { rasterize, type GlyphInfo, type RasterizeInput, type TextRaster } from '../geometry/rasterize';
@@ -44,6 +45,8 @@ export interface GenerateResult {
   pockets: HousingPocket[];
   /** Small holes along the path, in the channel floor. */
   pathHoles: { segmentId: number; x: number; y: number; d: number }[];
+  /** Ties that hold the strip on the wall: the hole in the floor (x, y) and the one down the wall (wx, wy). */
+  ties: Tie[];
   outline: [number, number][][];
   centerlines: Centerline[];
   /** LEDs along the centreline, DIN → DOUT. The pitch is LED_PER_M. */
@@ -326,6 +329,7 @@ export async function generateSign(order: AnyOrder, read?: FontBytesReader): Pro
       slots: housing.holes.wireSlots,
       pockets: housing.holes.cornerPockets,
       pathHoles: housing.holes.pathHoles,
+      ties: housing.holes.ties,
       outline: housing.outline,
       centerlines: strip.chains.map((chain) => ({
         id: chain.id,

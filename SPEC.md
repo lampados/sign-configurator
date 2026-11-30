@@ -108,6 +108,8 @@ recomputes `MIN_LETTER_H` from hinge and pitch.
 | `WIRE_HOLE_D` | 8.0 | large round hole at each end of a segment, instead of the slot; at most as wide as the channel. 0: the slot |
 | `PATH_HOLE_D` | 4.0 | small holes along the whole path, in the channel floor. 0: none |
 | `PATH_HOLE_PITCH` | 12.0 | pitch of the small holes: equal distances, close to this |
+| `TIE_HOLE_D` | 1.2 | holes of the ties that hold the strip on the wall (30 November 2026); 0 = none |
+| `TIE_PITCH` | 40 | distance between two ties along the path: equal distances, close to this |
 | `CORNER_MERGE_DIST` | 4.0 | under this distance two DIN/DOUT slots become a corner pocket |
 | `CABLE_HOLE_D` | 6.0 | main cable entry |
 | `CROSSING_GAP` | 3.0 | interruption of the strip per side at a crossing |
@@ -1555,6 +1557,20 @@ describes the generator before this date.
   the knot. All holes are vertical, so they print clean, and nothing shows from the front or the sides.
   Ties are on the straight, a few millimetres before and after every bend under R60 and on both sides
   of a corner (`tieStations`), on the walls of `RAIL_SIDES`. The wall must be at least `TIE_HOLE_D` + 0.9 mm.
+- **Ties, in the sign** (30 November 2026). The housing of the sign has the ties of the kit
+  (`src/geometry/ties.ts`, "Tie holes" and "Tie spacing" in Tech: `TIE_HOLE_D` 1.2, 0 = none, and
+  `TIE_PITCH` 40). Same four cuts per tie, on the left wall only, where the strip stands: hole through
+  the floor in front of the strip, hole down the middle of the wall, notch over the strip, recess 1.5 mm
+  under the floor for the knot. A letter is all bends, so the rule of the kit (before and after a bend
+  under R60) does not apply: every stretch of strip has **a tie just past each connector opening** (4 mm
+  of floor in between) **and the others at equal distances, close to `TIE_PITCH`**; a short stretch has
+  one in the middle, a dot none. Ties come after every other hole and give way to them: a tie that
+  would touch an opening, a seat for an insert, the cable hole, another tie, or whose wall hole would not
+  have 0.3 mm of plastic around it (a crossing, a wall shared with the next stroke, a bend too tight)
+  moves along the path, up to a third of the pitch, or is left out. With `WALL` 2.2 the hole leaves 0.5 mm
+  on each side: one perimeter, **to be checked in print**. A wall thinner than `TIE_HOLE_D` + 0.6 has no
+  ties, and a warning. The backdrop has nothing: the knot is in its recess, behind it. The notch and the
+  hole open the top of the wall next to the diffuser: a nick 1.2 mm wide, the only thing seen from the front.
 - **The kit at the size of the sign.** The sign printed on 29 November has a 15 mm channel, 3 mm walls
   and a strip 12 × 1 mm (144 LED/m): the kit's own 10 mm channel told nothing about it. `buildBendTest`
   takes `radii` and `openEnds` for a short S (R25 and R12) with the channel open at both ends, so the

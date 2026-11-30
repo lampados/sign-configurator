@@ -484,6 +484,14 @@ export interface Params {
   PATH_HOLE_D: number;
   /** Pitch of the holes along the path, mm: they are spread at equal distances, close to this. */
   PATH_HOLE_PITCH: number;
+  /**
+   * Ties that hold the strip on the wall (`src/geometry/ties.ts`): diameter of their holes, mm. Each tie
+   * is a hole through the floor in front of the strip, one down the middle of the left wall, a notch in
+   * the top of the wall and a recess under the floor for the knot. 0: none.
+   */
+  TIE_HOLE_D: number;
+  /** Distance between two ties along the path, mm: they are spread at equal distances, close to this. */
+  TIE_PITCH: number;
   CABLE_HOLE_D: number;
   CROSSING_GAP: number;
   DIFFUSER_T: number;
@@ -571,6 +579,9 @@ export const DEFAULT_PARAMS: Readonly<Params> = Object.freeze({
   WIRE_HOLE_D: 0,
   PATH_HOLE_D: 0,
   PATH_HOLE_PITCH: 12.0,
+  // As on the bend test of 29 November 2026: a 1.2 mm hole takes a wire or a nylon thread.
+  TIE_HOLE_D: 1.2,
+  TIE_PITCH: 40,
   CABLE_HOLE_D: 6.0,
   CROSSING_GAP: 3.0,
   DIFFUSER_T: DIFFUSER_T_DEFAULT,

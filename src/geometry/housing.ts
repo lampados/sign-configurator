@@ -10,6 +10,7 @@ import { buildDiffuser } from './diffuser';
 import { MIN_TOP_WALL, planChamfer, profiledBody } from './edgeProfile';
 import { lightSection } from './lighten';
 import { MOUNT_MIN_PER_PART, pickMountPoints, type MountLine } from './mountGrid';
+import { TIE_APART, TIE_EDGE, TIE_END_CLEAR, TIE_RECESS, apart, distToRings, distToSegment, placeTies, tieCutSolids, tieHoleD, tieWarnings, type Tie } from './ties';
 import {
   anchorBossSolid,
   anchorHoleSolid,
@@ -124,6 +125,8 @@ export interface HousingModel {
     dotWires: { segmentId: number; x: number; y: number; d: number }[];
     /** Small holes along the path (`PATH_HOLE_D`), in the channel floor. */
     pathHoles: { segmentId: number; x: number; y: number; d: number }[];
+    /** Ties of the strip (`TIE_HOLE_D`): a hole in the floor and one down the left wall each. */
+    ties: Tie[];
   };
   /** Grid the anchors sit on (`ANCHOR_GRID`): one of its points and its half pitch. null with the old spacing. */
   mountGrid: { origin: [number, number]; grid: number; offGrid: { x: number; y: number }[] } | null;
@@ -617,6 +620,41 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     }
 
     const outlinePolys = contoursOf(outline);
+    // Ties come last and give way to everything: openings, seats, cable, other holes, crossings (where
+    // the wall they need is not there) and walls shared with another stroke.
+    const ties: Tie[] = [];
+    warnings.push(...tieWarnings(p));
+    const tieD = tieHoleD(p);
+    if (tieD > 0) {
+      const channelPolys = contoursOf(channel);
+      const openingPolys = [...slots, ...cornerPockets].map((o) => o.points);
+      const round: { x: number; y: number; r: number }[] = [];
+      const seatD = p.ANCHOR_HOLE_D > 0 ? (p.ANCHOR_BOSS ? Math.max(p.ANCHOR_BOSS_D, p.ANCHOR_HOLE_D) : p.ANCHOR_HOLE_D) : 0;
+      if (seatD > 0) for (const hole of anchors) round.push({ x: hole.x, y: hole.y, r: seatD / 2 });
+      for (const hole of dotWires) round.push({ x: hole.x, y: hole.y, r: p.DOT_WIRE_HOLE_D / 2 });
+      for (const hole of pathHoles) round.push({ x: hole.x, y: hole.y, r: hole.d / 2 });
+      if (cableAt && p.CABLE_HOLE_D > 0) round.push({ x: cableAt[0], y: cableAt[1], r: p.CABLE_HOLE_D / 2 });
+      const edge = tieD / 2 + TIE_EDGE;
+      const clear = Math.max(tieD, TIE_RECESS.along) / 2 + TIE_APART;
+      const ok = (tie: Tie): boolean => {
+        // The floor hole in the channel, the wall hole in the wall, both with plastic around.
+        if (!insideOpenings(channelPolys, tie.x, tie.y) || distToRings(channelPolys, tie.x, tie.y) < edge) return false;
+        if (insideOpenings(channelPolys, tie.wx, tie.wy) || !insideOpenings(outlinePolys, tie.wx, tie.wy)) return false;
+        if (distToRings(channelPolys, tie.wx, tie.wy) < edge - 1e-6 || distToRings(outlinePolys, tie.wx, tie.wy) < edge - 1e-6) return false;
+        if (round.some((zone) => distToSegment(zone.x, zone.y, tie.x, tie.y, tie.wx, tie.wy) < zone.r + clear)) return false;
+        for (const [x, y] of [[tie.x, tie.y], [(tie.x + tie.wx) / 2, (tie.y + tie.wy) / 2], [tie.wx, tie.wy]] as const) {
+          if (insideOpenings(openingPolys, x, y) || distToRings(openingPolys, x, y) < clear) return false;
+        }
+        return apart(tie, ties, tieD);
+      };
+      const openingL = opening ? opening.length : p.WIRE_SLOT_L;
+      for (let i = 0; i < request.paths.length; i++) {
+        const path = request.paths[i]!;
+        const line = silhouette[i];
+        if (!line || line.length < 2 || path.dot) continue;
+        ties.push(...placeTies(line, path.id, p, { endClear: openingL + TIE_END_CLEAR, ok }));
+      }
+    }
     const height = totalHeight(p);
     let body = keep(profiledBody(wasm, outline, channel, height, chamfer));
     const bosses = p.ANCHOR_BOSS ? anchors.map((hole) => keep(anchorBossSolid(wasm, hole, p))) : [];
@@ -657,7 +695,8 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
     const cable = cableAt && p.CABLE_HOLE_D > 0 && !cableInOpening ? keep(cableHoleSolid(wasm, cableAt, p)) : null;
     const dotCuts = dotWires.map((hole) => keep(floorHole(wasm, [hole.x, hole.y], p.DOT_WIRE_HOLE_D, p.FLOOR)));
     const pathCuts = pathHoles.map((hole) => keep(floorHole(wasm, [hole.x, hole.y], hole.d, p.FLOOR)));
-    const cuts = [pocket, ...(seatCut ? [seatCut] : []), ...anchorCuts, ...slotCuts, ...pocketCuts, ...dotCuts, ...pathCuts, ...(cable ? [cable] : [])];
+    const tieCuts = tieCutSolids(wasm, ties, p).map((cut) => keep(cut));
+    const cuts = [pocket, ...(seatCut ? [seatCut] : []), ...anchorCuts, ...slotCuts, ...pocketCuts, ...dotCuts, ...pathCuts, ...tieCuts, ...(cable ? [cable] : [])];
     let solid = body;
     if (cuts.length === 1) solid = Manifold.difference([body, cuts[0]!]);
     else if (cuts.length > 1) {
@@ -690,6 +729,7 @@ export function buildHousing(wasm: ManifoldToplevel, request: HousingRequest): H
         cornerPockets,
         dotWires: dotWires.map((hole) => ({ ...hole, d: p.DOT_WIRE_HOLE_D })),
         pathHoles,
+        ties,
       },
       mountGrid: mountGrid ? { ...mountGrid, offGrid } : null,
       outline: outlinePolys,

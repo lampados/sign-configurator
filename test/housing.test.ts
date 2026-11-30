@@ -6,6 +6,7 @@ import { anchorHoleCount } from '../src/export/bom';
 import { toDxf } from '../src/export/dxf';
 import { anchorHolesAlong, placeAnchorHoles } from '../src/geometry/holes';
 import { buildHousing, type HousingPath } from '../src/geometry/housing';
+import { tieOffsets, tieTargets } from '../src/geometry/ties';
 import { getManifold } from '../src/geometry/manifold';
 import type { Point } from '../src/geometry/rasterize';
 import { sourceFromPaths } from '../src/geometry/segment';
@@ -21,7 +22,7 @@ const readPublic: FontBytesReader = async (file) => {
 
 // The openings the housing can still make without a connector size: round holes at the ends and along the
 // path, or the old slots. The tests below that are about them switch the connector opening off.
-const NO_CONNECTOR = { CONNECTOR_L: 0, CONNECTOR_W: 0, WIRE_HOLE_D: 8, PATH_HOLE_D: 4, DIFFUSER_LEDGE: 0, DIFFUSER_SKIRT_T: 0, ANCHOR_GRID: 0, ANCHOR_HOLE_DEPTH: 3, FLOOR: 4 };
+const NO_CONNECTOR = { CONNECTOR_L: 0, CONNECTOR_W: 0, WIRE_HOLE_D: 8, PATH_HOLE_D: 4, TIE_HOLE_D: 0, DIFFUSER_LEDGE: 0, DIFFUSER_SKIRT_T: 0, ANCHOR_GRID: 0, ANCHOR_HOLE_DEPTH: 3, FLOOR: 4 };
 // A strip that takes at most 40° per hinge: a 90° cusp splits it in two.
 const BENDABLE = resolveParams({ STRIP_ID: 'cob-5mm', HINGE_PITCH: 10, HINGE_MAX_DEG: 40, CHANNEL_W: 5.4, ...NO_CONNECTOR });
 const P = resolveParams({ STRIP_ID: 'ws2812b-60', ...NO_CONNECTOR });
@@ -487,6 +488,112 @@ describe('connector openings and skirt', () => {
     } finally {
       built.solid.delete();
       built.diffuser.delete();
+    }
+  });
+});
+
+describe('ties', () => {
+  it('one at each end of the strip and the others in between, close to the pitch', () => {
+    expect(tieTargets(120, 20, 40)).toEqual([20, 60, 100]);
+    expect(tieTargets(100, 20, 40).map((s) => Math.round(s))).toEqual([20, 50, 80]);
+    // A short stretch has one, in the middle; one that is all openings has none.
+    expect(tieTargets(50, 20, 40)).toEqual([25]);
+    expect(tieTargets(30, 20, 40)).toEqual([]);
+    expect(tieTargets(120, 20, 0)).toEqual([]);
+  });
+
+  it('straight: a hole in the floor in front of the strip, one down the left wall, a notch and a recess', async () => {
+    const wasm = await getManifold();
+    const build = (params = NOW) => buildHousing(wasm, { paths: [line(120, 1)], crossings: [], unlit: [], params });
+    const built = build();
+    const bare = build({ ...NOW, TIE_HOLE_D: 0 });
+    try {
+      expect([NOW.TIE_HOLE_D, NOW.TIE_PITCH]).toEqual([1.2, 40]);
+      expect(built.solid.status()).toBe('NoError');
+      expect(built.solid.decompose()).toHaveLength(1);
+      expect(built.warnings).toEqual(bare.warnings);
+      expect(bare.holes.ties).toEqual([]);
+      const ties = built.holes.ties;
+      expect(ties).toHaveLength(3);
+      // Two through holes each: the notch and the recess are grooves.
+      expect(built.solid.genus()).toBe(bare.solid.genus() + 2 * ties.length);
+      const at = tieOffsets(NOW);
+      expect([at.floor, at.wall]).toEqual([NOW.CHANNEL_W / 2 - NOW.STRIP_T - 0.4 - 0.6, NOW.CHANNEL_W / 2 + NOW.WALL / 2]);
+      const top = totalHeight(NOW);
+      for (const tie of ties) {
+        // On the left of the path, clear of the connector openings and of the seats.
+        expect([tie.y, tie.wy]).toEqual([at.floor, at.wall]);
+        expect(tie.wx).toBeCloseTo(tie.x, 9);
+        expect(tie.x).toBeGreaterThan(14.6 + 4);
+        expect(tie.x).toBeLessThan(120 - 14.6 - 4);
+        for (const anchor of built.holes.anchors) expect(Math.hypot(anchor.x - tie.x, anchor.y - tie.y)).toBeGreaterThan(NOW.ANCHOR_HOLE_D / 2 + 2);
+        const z = { floor: NOW.FLOOR - 1, wall: NOW.FLOOR + 5, notch: NOW.FLOOR + NOW.STRIP_W + 1, recess: 0.5 };
+        expect(await sliceArea(built.solid, z.floor, [tie.x, tie.y])).toBeLessThan(1e-6);
+        expect(await sliceArea(built.solid, z.wall, [tie.x, tie.wy])).toBeLessThan(1e-6);
+        expect(await sliceArea(built.solid, top - 0.1, [tie.x, tie.wy])).toBeLessThan(1e-6);
+        // The wall is whole on both sides of its hole, and between the hole and the strip.
+        expect(await sliceArea(built.solid, z.wall, [tie.x, tie.wy - 0.85])).toBeGreaterThan(0.01);
+        expect(await sliceArea(built.solid, z.wall, [tie.x, tie.wy + 0.85])).toBeGreaterThan(0.01);
+        // Over the strip the notch joins the channel to the hole; next to it the wall is there.
+        expect(await sliceArea(built.solid, z.notch, [tie.x, NOW.CHANNEL_W / 2 + 0.3])).toBeLessThan(1e-6);
+        expect(await sliceArea(built.solid, z.notch, [tie.x + 2, NOW.CHANNEL_W / 2 + 0.3])).toBeGreaterThan(0.01);
+        // Under the floor the recess for the knot, 1.5 mm deep.
+        expect(await sliceArea(built.solid, z.recess, [tie.x, 4])).toBeLessThan(1e-6);
+        expect(await sliceArea(built.solid, 2.5, [tie.x, 4])).toBeGreaterThan(0.01);
+      }
+      // The diffuser is the same: nothing of a tie is in it.
+      expect(built.diffuser.volume()).toBeCloseTo(bare.diffuser.volume(), 6);
+    } finally {
+      for (const m of [built, bare]) {
+        m.solid.delete();
+        m.diffuser.delete();
+      }
+    }
+  });
+
+  it('a wall too thin for the hole: no ties, and a warning', async () => {
+    const wasm = await getManifold();
+    const built = buildHousing(wasm, { paths: [line(120, 1)], crossings: [], unlit: [], params: { ...NOW, TIE_HOLE_D: 2 } });
+    try {
+      expect(built.holes.ties).toEqual([]);
+      expect(built.warnings.filter((w) => w.includes('TIE_HOLE_D'))).toHaveLength(1);
+    } finally {
+      built.solid.delete();
+      built.diffuser.delete();
+    }
+  });
+
+  it('two strokes side by side and a loop: every tie keeps its two holes, none in a wall that is not there', async () => {
+    const wasm = await getManifold();
+    const ring: Vec2[] = [];
+    for (let i = 0; i < 120; i++) ring.push([200 + 30 * Math.cos((i * Math.PI) / 60), 30 * Math.sin((i * Math.PI) / 60)]);
+    // The second stroke runs 13 mm above the first: the wall between their channels is shared.
+    const paths: HousingPath[] = [
+      line(120, 1),
+      line(120, 2, [0, 13]),
+      { id: 3, points: ring, closed: true, lengthMm: 2 * Math.PI * 30, hinges: [] },
+    ];
+    const build = (params = NOW) => buildHousing(wasm, { paths, crossings: [], unlit: [], params });
+    const built = build();
+    const bare = build({ ...NOW, TIE_HOLE_D: 0 });
+    try {
+      expect(built.solid.status()).toBe('NoError');
+      expect(built.solid.decompose()).toHaveLength(bare.solid.decompose().length);
+      const ties = built.holes.ties;
+      expect(new Set(ties.map((tie) => tie.segmentId))).toEqual(new Set([1, 2, 3]));
+      expect(ties.filter((tie) => tie.segmentId === 3).length).toBeGreaterThanOrEqual(3);
+      expect(built.solid.genus()).toBe(bare.solid.genus() + 2 * ties.length);
+      const wallZ = NOW.FLOOR + 5;
+      for (const tie of ties) {
+        expect(await sliceArea(built.solid, wallZ, [tie.wx, tie.wy])).toBeLessThan(1e-6);
+        expect(await sliceArea(bare.solid, wallZ, [tie.wx, tie.wy], 0.8)).toBeGreaterThan(1.6 * 1.6 - 0.01);
+        expect(await sliceArea(bare.solid, NOW.FLOOR / 2, [tie.x, tie.y], 0.8)).toBeGreaterThan(1.6 * 1.6 - 0.01);
+      }
+    } finally {
+      for (const m of [built, bare]) {
+        m.solid.delete();
+        m.diffuser.delete();
+      }
     }
   });
 });

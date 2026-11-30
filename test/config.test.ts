@@ -41,6 +41,8 @@ describe('config', () => {
   it('a connector opening at each end, no round holes; the last millimetres carry no strip', () => {
     expect([DEFAULT_PARAMS.CONNECTOR_L, DEFAULT_PARAMS.CONNECTOR_W]).toEqual([16, 6]);
     expect([DEFAULT_PARAMS.WIRE_HOLE_D, DEFAULT_PARAMS.PATH_HOLE_D]).toEqual([0, 0]);
+    // Ties hold the strip on the wall: 1.2 mm holes, one about every 40 mm.
+    expect([DEFAULT_PARAMS.TIE_HOLE_D, DEFAULT_PARAMS.TIE_PITCH]).toEqual([1.2, 40]);
     expect(DEFAULT_PARAMS.WIRE_SLOT_W).toBe(DEFAULT_PARAMS.CHANNEL_W);
     expect(DEFAULT_PARAMS.WIRE_SLOT_L).toBe(6);
     expect(DEFAULT_PARAMS.WALL_MIN).toBe(1.2);
