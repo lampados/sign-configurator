@@ -364,6 +364,7 @@ app.innerHTML = `
           <p class="about tech-note">
             <span>${S.brand.byline}</span> ·
             <a href="${S.brand.repo}" target="_blank" rel="noopener">${S.brand.contribute}</a> ·
+            <a id="parts-more" href="${S.parts.url}" target="_blank" rel="noopener">${S.parts.more}</a> ·
             <span id="wled-brand">${S.wled.brandLead} <a href="${S.wled.url}" target="_blank" rel="noopener">${S.wled.name}</a></span>
           </p>
           <p id="privacy-note" class="tech-note">${S.brand.privacy}</p>
