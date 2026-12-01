@@ -366,6 +366,7 @@ app.innerHTML = `
             <a href="${S.brand.repo}" target="_blank" rel="noopener">${S.brand.contribute}</a> ·
             <span id="wled-brand">${S.wled.brandLead} <a href="${S.wled.url}" target="_blank" rel="noopener">${S.wled.name}</a></span>
           </p>
+          <p id="privacy-note" class="tech-note">${S.brand.privacy}</p>
         </div>
         <div class="pane" data-pane="request" hidden>
           <dl id="summary"></dl>

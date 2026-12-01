@@ -1427,6 +1427,8 @@ be told apart from those of two visitors. This is what lets the site run without
   is still written only by `/api/design`.
 - **Page** (`src/ui/track.ts`): `navigator.sendBeacon`, never awaited; the snapshot of the Order panel is
   one call. A visit that comes from the site itself counts as `direct`.
+- **Notice**: the More panel says it in one line (`S.brand.privacy`): visits and a few anonymous actions
+  are counted, with no cookies and without identifying visitors.
 - **Traffic** (pages, countries, devices) is left to Cloudflare Web Analytics, turned on from the dashboard
   with no code in the repository: it sets no cookie either.
 - **Tests**: `test/statsStore.test.ts` (validation, source of a visit), `tests/smoke/stats.spec.ts` (one

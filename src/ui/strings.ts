@@ -13,6 +13,8 @@ export const S = {
     byline: 'v 0.2 designed by Davide Gomba',
     contribute: 'Contribute to this project on GitHub',
     repo: 'https://github.com/lampados/sign-configurator',
+    /** What the site counts (SPEC §14bis), said to the visitor in the More panel. */
+    privacy: 'This site counts visits and a few anonymous actions (for example downloads). It uses no cookies and does not identify visitors.',
   },
   /** Link to the parts page: the open list of strips, controllers, power supplies and boxes. */
   parts: {
