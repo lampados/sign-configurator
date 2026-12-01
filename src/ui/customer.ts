@@ -1,7 +1,7 @@
 // Customer: the sign full screen, the tools in a sheet (SPEC §12.2).
 import './customer.css';
 import { controllerOf, SHOP, SUPPORT_URL, shopCartUrl, DEFAULT_STRIP, CUSTOMER_STL_DOWNLOAD, DEFAULT_PARAMS, STATS_MIN_SHOWN, GENERATOR_VERSION, STRIP_DEPTH_EXTRA, ORDER_SCHEMA_VERSION, resolveParams, stripProfileOf, type Params } from '../config';
-import { statsLine } from '../api/statsStore';
+import { statsLine, type UsageEvent } from '../api/statsStore';
 import { MARGIN, PRICING_VERSION } from '../pricing';
 import { quoteSign, type SignQuote } from '../order/quote';
 import type { StoredQuote } from '../api/designStore';
@@ -30,6 +30,7 @@ import {
 import { importRaster, paintThresholdPreview, rebuildRaster } from '../sources/rasterImport';
 import { IMAGE_MAX_BYTES, importSvg } from '../sources/svgImport';
 import { startTour, tourSeen, type TourStep } from './tour';
+import { track, trackOnce, trackVisit } from './track';
 import { S, customerMessage, customerMessages } from './strings';
 import type { BomBox, BomSupply } from '../export/bom';
 import { BOXES } from '../parts/boxes';
@@ -1127,6 +1128,7 @@ function openSheet(pane: string): void {
     sheetBody.scrollTop = 0;
     renderSummary();
     showStats();
+    trackOnce('order', orderSnapshot);
     return;
   }
   const details = sections.get(pane);
@@ -1163,11 +1165,23 @@ function showStats(): void {
 
 /** One event per click on "Download STL", even when there is more than one file. Never personal data. */
 function countDownload(): void {
-  try {
-    navigator.sendBeacon(`${import.meta.env.BASE_URL}api/event`, new Blob([JSON.stringify({ type: 'stl' })], { type: 'application/json' }));
-  } catch {
-    // The download does not depend on the counter.
-  }
+  track([{ type: 'stl' }]);
+}
+
+/**
+ * What is on the page the first time the Order panel opens (SPEC §14bis): text or image, the font,
+ * the backdrop and the mountings. Ids only: never the text of the sign.
+ */
+function orderSnapshot(): UsageEvent[] {
+  const image = imageMode();
+  const mounts = mountOf();
+  return [
+    { type: 'order' },
+    { type: 'source', detail: image ? 'image' : 'text' },
+    ...(image ? [] : [{ type: 'font' as const, detail: fontInput.value }]),
+    { type: 'plate', detail: plateChoice()?.material ?? 'none' },
+    ...(mounts.length ? mounts.map((id) => ({ type: 'mount' as const, detail: id })) : [{ type: 'mount' as const, detail: 'none' }]),
+  ];
 }
 
 function closeSheet(): void {
@@ -2056,7 +2070,10 @@ async function loadImage(file: File): Promise<void> {
 
 editButton.addEventListener('click', () => {
   if (editor) closeEditor();
-  else void openEditor();
+  else {
+    trackOnce('edit', () => [{ type: 'edit' }]);
+    void openEditor();
+  }
 });
 editorDone.addEventListener('click', () => closeEditor());
 restoreButton.addEventListener('click', () => {
@@ -2121,7 +2138,8 @@ const TOUR_STEPS: TourStep[] = [
   { ...S.tour.view, before: () => closeSheet(), targets: () => [document.querySelector('.stage-controls')] },
   { ...S.tour.order, before: () => closeSheet(), targets: () => [openRequest] },
 ];
-const runTour = (): void => startTour(TOUR_STEPS, S.tour);
+const runTour = (): void =>
+  startTour(TOUR_STEPS, S.tour, (finished) => track([{ type: 'tour', detail: finished ? 'done' : 'skipped' }]));
 document.querySelector<HTMLButtonElement>('#open-help')!.addEventListener('click', runTour);
 // First visit: it starts by itself, but not on a design opened from a link and not in automated tests.
 if (!tourSeen() && !window.location.hash.startsWith('#o=') && !navigator.webdriver) {
@@ -2502,3 +2520,5 @@ syncChamferFields();
 window.requestAnimationFrame(placeDims);
 if (isDesktop()) openSheet('text');
 void showSign();
+
+trackVisit();

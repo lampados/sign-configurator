@@ -81,8 +81,44 @@ test('Download STL sends a single event, without personal data', async ({ page }
   const saved = page.waitForEvent('download');
   await download.click();
   await saved;
-  await expect.poll(() => events.length).toBe(1);
-  expect(JSON.parse(events[0]!)).toEqual({ type: 'stl' });
+  const downloads = (): string[] => events.filter((body) => body.includes('"stl"'));
+  await expect.poll(() => downloads().length).toBe(1);
+  expect(JSON.parse(downloads()[0]!)).toEqual({ type: 'stl' });
+});
+
+test('usage events: one visit, one snapshot of the Order panel, never the text of the sign', async ({ page }) => {
+  const bodies: string[] = [];
+  await page.route('**/api/event', async (route) => {
+    bodies.push(route.request().postData() ?? '');
+    await route.fulfill({ status: 204 });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('index.html?utm_source=makerworld', { waitUntil: 'load' });
+  await expect(page.locator('#preview-status')).toContainText('LED');
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(JSON.parse(bodies[0]!)).toEqual({ type: 'visit', detail: 'makerworld' });
+
+  await page.locator('#open-request').click();
+  await expect(page.locator('#submit-order, #download-stl').first()).toBeVisible();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(JSON.parse(bodies[1]!)).toEqual({
+    events: [
+      { type: 'order' },
+      { type: 'source', detail: 'text' },
+      { type: 'font', detail: 'sacramento' },
+      { type: 'plate', detail: 'none' },
+      { type: 'mount', detail: 'wall' },
+    ],
+  });
+
+  // Closing and reopening the panel does not count twice.
+  await page.locator('#open-request').click();
+  await page.locator('#open-request').click();
+  await expect(page.locator('#submit-order, #download-stl').first()).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(bodies).toHaveLength(2);
+  // Ids only: the word on the sign is nowhere in what was sent.
+  expect(bodies.join(' ').toLowerCase()).not.toContain('ciao');
 });
 
 test('coffee invitation: under the name and under "Download STL", links only', async ({ page }) => {

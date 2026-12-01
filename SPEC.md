@@ -1396,6 +1396,42 @@ site and, above a threshold, is shown to customers in the Order panel.
 - The calls are relative to the page, never to an absolute address: a fork counts its clicks in
   its own database, not in that of another site.
 
+## 14bis. Anonymous usage events
+
+What the counter of §14 does not say: where visits come from and what people choose before they order.
+Same database, same endpoint, same rule: no cookie, no visitor id, no IP, and never the text of the sign,
+the image or the customer's data. Events are counted, not people: two events of the same visitor cannot
+be told apart from those of two visitors. This is what lets the site run without a consent banner.
+
+- **Table**: `events(id, type, detail, ts)` (`migrations/0002_event_detail.sql`, which rebuilds the table
+  of 0001 keeping its rows). The table no longer lists the types: they are checked in
+  `src/api/statsStore.ts`, so a new type needs no migration. The migration runs before the deploy of the
+  code that writes `detail`.
+- **Types and details** (`usageEvent`): every detail is a short id or a host name from a closed pattern,
+  free text is refused.
+
+  | type | detail | when |
+  |---|---|---|
+  | `visit` | `utm_source` of the address, else the host of the referrer without `www.`, else `direct` | once per page load |
+  | `order` | none | first opening of the Order panel in a page load |
+  | `source` | `text` or `image` | with `order` |
+  | `font` | id of the font (text only) | with `order` |
+  | `plate` | material of the backdrop, or `none` | with `order` |
+  | `mount` | one row per mounting ticked, or `none` | with `order` |
+  | `edit` | none | first press of the path editor button in a page load |
+  | `tour` | `done` (read to the last step) or `skipped` | when the tour closes |
+  | `stl`, `request` | none | as in §14 |
+
+- **`POST /api/event`** takes one event (`{ "type", "detail"? }`) or a few together
+  (`{ "events": [...] }`, at most `EVENTS_MAX`); if one is not valid nothing is recorded (400). `request`
+  is still written only by `/api/design`.
+- **Page** (`src/ui/track.ts`): `navigator.sendBeacon`, never awaited; the snapshot of the Order panel is
+  one call. A visit that comes from the site itself counts as `direct`.
+- **Traffic** (pages, countries, devices) is left to Cloudflare Web Analytics, turned on from the dashboard
+  with no code in the repository: it sets no cookie either.
+- **Tests**: `test/statsStore.test.ts` (validation, source of a visit), `tests/smoke/stats.spec.ts` (one
+  visit, one snapshot, the word of the sign nowhere in what is sent).
+
 ## 15. Configurable shop
 
 The shop that "Send request" leads to is not written in the code. It comes from two build variables:

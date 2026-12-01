@@ -41,7 +41,8 @@ function markSeen(): void {
 
 let closeCurrent: (() => void) | null = null;
 
-export function startTour(steps: readonly TourStep[], labels: TourLabels): void {
+/** `onEnd` is called once when the tour closes: true if it was read to the last step, false if left before. */
+export function startTour(steps: readonly TourStep[], labels: TourLabels, onEnd?: (finished: boolean) => void): void {
   closeCurrent?.();
   if (steps.length === 0) return;
 
@@ -130,6 +131,7 @@ export function startTour(steps: readonly TourStep[], labels: TourLabels): void 
 
   const close = (): void => {
     markSeen();
+    onEnd?.(index === steps.length - 1);
     window.removeEventListener('resize', place);
     window.removeEventListener('keydown', onKey, true);
     root.remove();

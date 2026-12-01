@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { readStats, recordEvent, sameOrigin, statsLine, type StatsDb, type StatsStatement } from '../src/api/statsStore';
+import {
+  EVENTS_MAX,
+  readStats,
+  recordEvent,
+  sameOrigin,
+  statsLine,
+  usageEvent,
+  usageEvents,
+  visitSource,
+  type StatsDb,
+  type StatsStatement,
+} from '../src/api/statsStore';
 
 /** Fake D1: it keeps the rows in memory and understands the two queries of the module. */
-function memoryDb(): StatsDb & { rows: { type: string; ts: string }[] } {
-  const rows: { type: string; ts: string }[] = [];
+type Row = { type: string; detail: string | null; ts: string };
+function memoryDb(): StatsDb & { rows: Row[] } {
+  const rows: Row[] = [];
   return {
     rows,
     prepare(query: string): StatsStatement {
@@ -15,7 +27,7 @@ function memoryDb(): StatsDb & { rows: { type: string; ts: string }[] } {
         },
         run: async () => {
           if (!query.startsWith('INSERT')) throw new Error('query');
-          rows.push({ type: String(bound[0]), ts: String(bound[1]) });
+          rows.push({ type: String(bound[0]), detail: bound[1] === null ? null : String(bound[1]), ts: String(bound[2]) });
         },
         all: async <T>() => {
           const counts = new Map<string, number>();
@@ -40,12 +52,79 @@ describe('statsStore', () => {
   it('records type and time, and nothing else', async () => {
     const db = memoryDb();
     expect(await recordEvent('stl', db, NOW)).toBe(true);
-    expect(db.rows).toEqual([{ type: 'stl', ts: '2026-11-17T10:00:00.000Z' }]);
+    expect(db.rows).toEqual([{ type: 'stl', detail: null, ts: '2026-11-17T10:00:00.000Z' }]);
+  });
+
+  it('records the detail of a usage event', async () => {
+    const db = memoryDb();
+    expect(await recordEvent('visit', db, NOW, 'makerworld.com')).toBe(true);
+    expect(await recordEvent('font', db, NOW, 'sacramento')).toBe(true);
+    expect(db.rows.map((row) => [row.type, row.detail])).toEqual([
+      ['visit', 'makerworld.com'],
+      ['font', 'sacramento'],
+    ]);
+    // A detail the type does not expect, or free text, is never written.
+    expect(await recordEvent('stl', db, NOW, 'x')).toBe(false);
+    expect(await recordEvent('font', db, NOW, 'Ciao Torino')).toBe(false);
+    expect(await recordEvent('visit', db, NOW)).toBe(false);
+    expect(db.rows).toHaveLength(2);
+  });
+
+  it('a usage event is a known type with the detail of that type', () => {
+    expect(usageEvent({ type: 'order' })).toEqual({ type: 'order' });
+    expect(usageEvent({ type: 'source', detail: 'image' })).toEqual({ type: 'source', detail: 'image' });
+    expect(usageEvent({ type: 'tour', detail: 'skipped' })).toEqual({ type: 'tour', detail: 'skipped' });
+    expect(usageEvent({ type: 'mount', detail: 'skadis' })).toEqual({ type: 'mount', detail: 'skadis' });
+    // Other fields are dropped: only type and detail are kept.
+    expect(usageEvent({ type: 'plate', detail: 'none', text: 'Ciao', email: 'a@b.c' })).toEqual({ type: 'plate', detail: 'none' });
+    for (const bad of [
+      null,
+      'stl',
+      { type: 'click' },
+      { type: 'order', detail: 'x' },
+      { type: 'source', detail: 'video' },
+      { type: 'tour', detail: 'half' },
+      { type: 'font', detail: 'Ciao amore mio' },
+      { type: 'font', detail: 'a'.repeat(41) },
+      { type: 'font', detail: 7 },
+      { type: 'visit', detail: 'https://example.com/page?id=1' },
+      { type: 'visit', detail: 'name@example.com' },
+    ]) {
+      expect(usageEvent(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it('the body carries one event or a short list, all valid or none', () => {
+    expect(usageEvents({ type: 'stl' })).toEqual([{ type: 'stl' }]);
+    expect(usageEvents({ events: [{ type: 'order' }, { type: 'font', detail: 'kanit' }] })).toEqual([
+      { type: 'order' },
+      { type: 'font', detail: 'kanit' },
+    ]);
+    expect(usageEvents({ events: [{ type: 'order' }, { type: 'font', detail: 'Ciao!' }] })).toBeNull();
+    expect(usageEvents({ events: [] })).toBeNull();
+    expect(usageEvents({ events: 'order' })).toBeNull();
+    expect(usageEvents({ events: Array.from({ length: EVENTS_MAX + 1 }, () => ({ type: 'order' })) })).toBeNull();
+    expect(usageEvents(null)).toBeNull();
+    expect(usageEvents('stl')).toBeNull();
+  });
+
+  it('a visit keeps only the name of the site it comes from', () => {
+    const host = 'ciao.lighting';
+    expect(visitSource('', '', host)).toBe('direct');
+    expect(visitSource('', 'https://makerworld.com/en/models/123456?from=search', host)).toBe('makerworld.com');
+    expect(visitSource('', 'https://www.Reddit.com/r/3Dprinting/comments/abc', host)).toBe('reddit.com');
+    // The tag of a campaign wins over the referrer.
+    expect(visitSource('?utm_source=Newsletter&utm_campaign=x', 'https://mail.example.com/', host)).toBe('newsletter');
+    // A tag that is not a short id is ignored; the site itself is not a source.
+    expect(visitSource('?utm_source=hello%20world', 'https://officine.cc/cart', host)).toBe('officine.cc');
+    expect(visitSource('', 'https://ciao.lighting/spec.html', host)).toBe('direct');
+    expect(visitSource('', 'http://localhost:5173/spec.html', 'localhost:5173')).toBe('direct');
+    expect(visitSource('', 'not an address', host)).toBe('direct');
   });
 
   it('rejects an invalid type', async () => {
     const db = memoryDb();
-    for (const type of ['order', '', 'STL', 7, null, undefined]) expect(await recordEvent(type, db, NOW)).toBe(false);
+    for (const type of ['click', '', 'STL', 7, null, undefined]) expect(await recordEvent(type, db, NOW)).toBe(false);
     expect(db.rows).toEqual([]);
   });
 
