@@ -1420,6 +1420,8 @@ be told apart from those of two visitors. This is what lets the site run without
   | `mount` | one row per mounting ticked, or `none` | with `order` |
   | `edit` | none | first press of the path editor button in a page load |
   | `tour` | `done` (read to the last step) or `skipped` | when the tour closes |
+  | `text` | none | first change of the text in a page load (never the text itself) |
+  | `style` | none | first change of font or size in a page load |
   | `stl`, `request` | none | as in §14 |
 
 - **`POST /api/event`** takes one event (`{ "type", "detail"? }`) or a few together

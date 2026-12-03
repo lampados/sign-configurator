@@ -72,6 +72,8 @@ describe('statsStore', () => {
 
   it('a usage event is a known type with the detail of that type', () => {
     expect(usageEvent({ type: 'order' })).toEqual({ type: 'order' });
+    expect(usageEvent({ type: 'text' })).toEqual({ type: 'text' });
+    expect(usageEvent({ type: 'style' })).toEqual({ type: 'style' });
     expect(usageEvent({ type: 'source', detail: 'image' })).toEqual({ type: 'source', detail: 'image' });
     expect(usageEvent({ type: 'tour', detail: 'skipped' })).toEqual({ type: 'tour', detail: 'skipped' });
     expect(usageEvent({ type: 'mount', detail: 'skadis' })).toEqual({ type: 'mount', detail: 'skadis' });
@@ -82,6 +84,8 @@ describe('statsStore', () => {
       'stl',
       { type: 'click' },
       { type: 'order', detail: 'x' },
+      { type: 'text', detail: 'Ciao' },
+      { type: 'style', detail: 'sacramento' },
       { type: 'source', detail: 'video' },
       { type: 'tour', detail: 'half' },
       { type: 'font', detail: 'Ciao amore mio' },

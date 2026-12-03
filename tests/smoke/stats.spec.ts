@@ -121,6 +121,31 @@ test('usage events: one visit, one snapshot of the Order panel, never the text o
   expect(bodies.join(' ').toLowerCase()).not.toContain('ciao');
 });
 
+test('usage events: the first change of text and of font or size, once each, without the text', async ({ page }) => {
+  const bodies: string[] = [];
+  await page.route('**/api/event', async (route) => {
+    bodies.push(route.request().postData() ?? '');
+    await route.fulfill({ status: 204 });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('index.html', { waitUntil: 'load' });
+  await expect(page.locator('#preview-status')).toContainText('LED');
+  await expect.poll(() => bodies.length).toBe(1);
+
+  await page.locator('input[name="text"]').fill('Hey');
+  await page.locator('input[name="text"]').fill('Hello');
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(JSON.parse(bodies[1]!)).toEqual({ type: 'text' });
+
+  await page.locator('.size-chip[data-size="180"]').click();
+  await page.locator('.font-card[data-font="beon"]').click();
+  await expect.poll(() => bodies.length).toBe(3);
+  expect(JSON.parse(bodies[2]!)).toEqual({ type: 'style' });
+  await page.waitForTimeout(300);
+  expect(bodies).toHaveLength(3);
+  expect(bodies.join(' ').toLowerCase()).not.toContain('hello');
+});
+
 test('coffee invitation: under the name and under "Download STL", links only', async ({ page }) => {
   const track = trackPage(page);
   await openOrder(page);

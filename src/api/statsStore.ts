@@ -14,7 +14,7 @@ export interface StatsDb {
   prepare(query: string): StatsStatement;
 }
 
-export const EVENT_TYPES = ['stl', 'request', 'visit', 'order', 'font', 'source', 'plate', 'mount', 'edit', 'tour'] as const;
+export const EVENT_TYPES = ['stl', 'request', 'visit', 'order', 'font', 'source', 'plate', 'mount', 'edit', 'tour', 'text', 'style'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export interface UsageEvent {
@@ -36,6 +36,8 @@ const DETAIL: Record<EventType, ((detail: string) => boolean) | null> = {
   request: null,
   order: null,
   edit: null,
+  text: null,
+  style: null,
   visit: (detail) => HOST.test(detail),
   font: (detail) => ID.test(detail),
   plate: (detail) => ID.test(detail),

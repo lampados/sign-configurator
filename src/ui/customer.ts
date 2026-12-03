@@ -1785,12 +1785,15 @@ textInput.addEventListener('focus', () => selectKind('text'));
 textInput.addEventListener('input', () => {
   syncFontSamples();
   if (!keepOrDrop(textInput.value !== sourceMemory.text)) return;
+  // Only that the text was changed, never the text itself.
+  trackOnce('text', () => [{ type: 'text' }]);
   invalidateStl();
   schedule();
 });
 fontInput.addEventListener('change', () => {
   syncFontSamples();
   if (!keepOrDrop(fontInput.value !== sourceMemory.font)) return;
+  trackOnce('style', () => [{ type: 'style' }]);
   // A font with joined letters takes no wider spacing: the value comes back to what it accepts.
   syncTracking();
   void showSign();
@@ -1856,6 +1859,7 @@ heightInput.addEventListener('change', () => {
   const next = Number(heightInput.value);
   const clamped = Math.min(HEIGHT_MAX_MM, Math.max(HEIGHT_MIN_MM, Number.isFinite(next) ? next : 120));
   if (clamped !== next) heightInput.value = String(clamped);
+  trackOnce('style', () => [{ type: 'style' }]);
   syncSizeChips();
   if (edited && clamped > 0 && heightAtEdit > 0 && Math.abs(clamped - heightAtEdit) > 1e-9) {
     const factor = clamped / heightAtEdit;
